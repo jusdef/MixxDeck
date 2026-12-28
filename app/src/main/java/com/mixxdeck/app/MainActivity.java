@@ -20,7 +20,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /**
- * MixxDeck 0.1.3 — an original retro frontend for Android handhelds.
+ * MixxDeck 0.1.5 — an original retro frontend for Android handhelds.
  * Launcher icon: puzzle M on vinyl (7B). Splash: groove M (9B).
  * Library scanning via SAF, RetroArch-first launching, standalone fallback.
  * No ROMs, BIOS, emulators or cores are bundled.
@@ -112,7 +112,59 @@ public class MainActivity extends Activity {
     }
 
     void focusFirst() {
-        if (firstFocus != null) firstFocus.post(() -> firstFocus.requestFocus());
+        final View target = (firstFocus != null && firstFocus.isAttachedToWindow())
+                ? firstFocus : null;
+        content.postDelayed(() -> {
+            View t = target;
+            if (t == null || !t.isAttachedToWindow()) {
+                List<View> all = new ArrayList<>();
+                collectFocusables((ViewGroup) getWindow().getDecorView(), all);
+                t = all.isEmpty() ? null : all.get(0);
+            }
+            if (t != null) {
+                t.requestFocus();
+                t.requestRectangleOnScreen(new Rect(0, 0, t.getWidth(), t.getHeight()), false);
+            }
+        }, 60);
+    }
+
+    void collectFocusables(ViewGroup root, List<View> out) {
+        for (int i = 0; i < root.getChildCount(); i++) {
+            View v = root.getChildAt(i);
+            if (v.getVisibility() != View.VISIBLE) continue;
+            if (v.isFocusable() && (v.isClickable() || v instanceof EditText)
+                    && v.getWidth() > 0 && v.getHeight() > 0) out.add(v);
+            if (v instanceof ViewGroup) collectFocusables((ViewGroup) v, out);
+        }
+    }
+
+    /** Geometric focus move: nearest focusable center in the given direction. */
+    boolean moveFocus(int dir) {
+        List<View> all = new ArrayList<>();
+        collectFocusables((ViewGroup) getWindow().getDecorView(), all);
+        if (all.isEmpty()) return false;
+        View cur = getCurrentFocus();
+        if (cur == null || !all.contains(cur)) { focusFirst(); return true; }
+        int[] cl = new int[2]; cur.getLocationOnScreen(cl);
+        int cx = cl[0] + cur.getWidth() / 2, cy = cl[1] + cur.getHeight() / 2;
+        View best = null; long bestScore = Long.MAX_VALUE;
+        for (View v : all) {
+            if (v == cur) continue;
+            int[] l = new int[2]; v.getLocationOnScreen(l);
+            int vx = l[0] + v.getWidth() / 2, vy = l[1] + v.getHeight() / 2;
+            int dx = vx - cx, dy = vy - cy;
+            long primary, perp;
+            if (dir == View.FOCUS_LEFT)       { if (dx >= -4) continue; primary = -dx; perp = Math.abs(dy); }
+            else if (dir == View.FOCUS_RIGHT) { if (dx <= 4) continue;  primary = dx;  perp = Math.abs(dy); }
+            else if (dir == View.FOCUS_UP)    { if (dy >= -4) continue; primary = -dy; perp = Math.abs(dx); }
+            else                              { if (dy <= 4) continue;  primary = dy;  perp = Math.abs(dx); }
+            long score = primary * 4 + perp * 3;
+            if (score < bestScore) { bestScore = score; best = v; }
+        }
+        if (best == null) return true;
+        best.requestFocus();
+        best.requestRectangleOnScreen(new Rect(0, 0, best.getWidth(), best.getHeight()), false);
+        return true;
     }
 
     // ---------- shell ----------
@@ -190,7 +242,7 @@ public class MainActivity extends Activity {
         Button btn = new Button(this);
         btn.setText(label); btn.setTextColor(TEXT);
         btn.setTextSize(widthDp() < 760 ? 13 : 14);
-        btn.setAllCaps(false); btn.setFocusable(true); btn.setClickable(true);
+        btn.setAllCaps(false); btn.setFocusable(true); btn.setFocusableInTouchMode(true); btn.setClickable(true);
         btn.setSingleLine(true);
         btn.setOnFocusChangeListener((v, f) -> { if (f) v.requestRectangleOnScreen(
             new Rect(0, 0, v.getWidth(), v.getHeight()), false); });
@@ -293,8 +345,7 @@ public class MainActivity extends Activity {
             name.setMaxLines(2); name.setEllipsize(TextUtils.TruncateAt.END);
             tile.addView(name);
             tile.addView(tv(bySystem.get(sys.id).size() + " games", 13, MUTED, false));
-            String core = coreFor(sys);
-            tile.addView(tv(core.isEmpty() ? " " : "core: " + core, 12, accent, false));
+            tile.addView(tv("\u25b6 " + emulatorLabel(sys), 12, accent, false));
             tile.setOnClickListener(v -> showGames(sys.name, bySystem.get(sys.id)));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
             lp.setMargins(dp(5), dp(5), dp(5), dp(5));
@@ -319,6 +370,7 @@ public class MainActivity extends Activity {
         tile.setPadding(dp(12), dp(12), dp(12), dp(12));
         tile.setBackground(stateBg(PANEL));
         tile.setFocusable(true);
+        tile.setFocusableInTouchMode(true);
         tile.setClickable(true);
         tile.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         tile.setOnFocusChangeListener((v, f) -> {
@@ -331,7 +383,7 @@ public class MainActivity extends Activity {
     Button bigBtn(String label) {
         Button b = new Button(this);
         b.setText(label); b.setTextColor(TEXT); b.setTextSize(15); b.setAllCaps(false);
-        b.setBackground(stateBg(PANEL)); b.setFocusable(true); b.setClickable(true);
+        b.setBackground(stateBg(PANEL)); b.setFocusable(true); b.setFocusableInTouchMode(true); b.setClickable(true);
         b.setSingleLine(true);
         b.setOnFocusChangeListener((v, f) -> { if (f) v.requestRectangleOnScreen(
             new Rect(0, 0, v.getWidth(), v.getHeight()), false); });
@@ -349,7 +401,7 @@ public class MainActivity extends Activity {
         currentView = "games";
         content.removeAllViews();
         content.addView(tv(title + "  (" + list.size() + ")", 22, TEXT, true));
-        content.addView(tv("Press A / tap to play • long-press to favorite", 12, MUTED, false));
+        content.addView(tv("Press A / tap to play with the chosen emulator • X / long-press to favorite", 12, MUTED, false));
         final List<Game> items = new ArrayList<>(list);
         Collections.sort(items, (a, b) -> a.title.compareToIgnoreCase(b.title));
         int shown = Math.min(items.size(), gamesLimit);
@@ -376,7 +428,8 @@ public class MainActivity extends Activity {
             tile.addView(t);
             Systems.Sys sys = Systems.BY_ID.get(g.systemId);
             tile.addView(tv(sys == null ? "" : sys.name, 11, MUTED, false));
-            tile.setOnClickListener(v -> launchDialog(g));
+            tile.setTag(g);
+            tile.setOnClickListener(v -> launchGame(g));
             tile.setOnLongClickListener(v -> {
                 if (favorites.contains(g.key())) favorites.remove(g.key()); else favorites.add(g.key());
                 prefs.edit().putStringSet("favorites", favorites).apply();
@@ -464,7 +517,7 @@ public class MainActivity extends Activity {
                 for (Game g : games) {
                     if (!g.title.toLowerCase(Locale.US).contains(q)) continue;
                     Button bb = bigBtn(g.title + "  —  " + Systems.BY_ID.get(g.systemId).name);
-                    bb.setOnClickListener(v -> launchDialog(g));
+                    bb.setOnClickListener(v -> launchGame(g));
                     results.addView(bb);
                     if (++shown >= 40) break;
                 }
@@ -699,39 +752,147 @@ public class MainActivity extends Activity {
         catch (Exception e) { toast("No browser found for " + url); }
     }
 
+    // ---------- emulator choice ----------
+    // Per-system choice persisted as emu_<id>: "auto" (default), "ask",
+    // "retroarch", or "pkg:<package>". Auto = MixxDeck's default pick.
+    static final Set<String> STANDALONE_PREFERRED =
+            new HashSet<>(Arrays.asList("gc", "wii", "3ds", "ps2", "psp"));
+
+    String emuChoice(Systems.Sys sys) { return prefs.getString("emu_" + sys.id, "auto"); }
+
+    /** MixxDeck's default pick for a system: {type, label, pkg} or null. */
+    String[] autoEmulator(Systems.Sys sys) {
+        String ra = retroArchPackage();
+        String[] standalone = null;
+        for (String entry : sys.standalone) {
+            String[] parts = entry.split("\\|");
+            if (parts.length == 2 && isInstalled(parts[1])) {
+                standalone = new String[]{"standalone", parts[0], parts[1]};
+                break;
+            }
+        }
+        if (STANDALONE_PREFERRED.contains(sys.id) && standalone != null) return standalone;
+        if (ra != null && sys.cores.length > 0)
+            return new String[]{"retroarch", "RetroArch (" + coreFor(sys) + " core)", ra};
+        if (standalone != null) return standalone;
+        if (sys.cores.length > 0)
+            return new String[]{"retroarch", "RetroArch (" + coreFor(sys) + " core)", ra};
+        return null;
+    }
+
+    /** The emulator a tap will use right now (null = ask / none). */
+    String[] resolvedEmulator(Systems.Sys sys) {
+        String choice = emuChoice(sys);
+        if (choice.equals("ask")) return null;
+        if (choice.equals("retroarch")) {
+            String ra = retroArchPackage();
+            if (ra != null && sys.cores.length > 0)
+                return new String[]{"retroarch", "RetroArch (" + coreFor(sys) + " core)", ra};
+            return autoEmulator(sys);
+        }
+        if (choice.startsWith("pkg:")) {
+            String pkg = choice.substring(4);
+            if (isInstalled(pkg)) {
+                for (String entry : sys.standalone) {
+                    String[] parts = entry.split("\\|");
+                    if (parts.length == 2 && parts[1].equals(pkg))
+                        return new String[]{"standalone", parts[0], pkg};
+                }
+                return new String[]{"standalone", pkg, pkg};
+            }
+            return autoEmulator(sys);
+        }
+        return autoEmulator(sys);
+    }
+
+    String emulatorLabel(Systems.Sys sys) {
+        if (emuChoice(sys).equals("ask")) return "Ask every time";
+        String[] r = resolvedEmulator(sys);
+        return r == null ? "No emulator found" : r[1];
+    }
+
+    void pickEmulator(Systems.Sys sys, Runnable after) {
+        final List<String> labels = new ArrayList<>();
+        final List<String> values = new ArrayList<>();
+        String[] auto = autoEmulator(sys);
+        labels.add("Auto \u2014 MixxDeck default" + (auto == null ? "" : " (" + auto[1] + ")"));
+        values.add("auto");
+        labels.add("Ask every time");
+        values.add("ask");
+        if (sys.cores.length > 0) {
+            labels.add("RetroArch \u2014 " + coreFor(sys) + " core"
+                    + (retroArchPackage() == null ? " (not installed)" : ""));
+            values.add("retroarch");
+        }
+        for (String entry : sys.standalone) {
+            String[] parts = entry.split("\\|");
+            if (parts.length != 2) continue;
+            labels.add(parts[0] + (isInstalled(parts[1]) ? "" : " (not installed)"));
+            values.add("pkg:" + parts[1]);
+        }
+        int checked = values.indexOf(emuChoice(sys));
+        new AlertDialog.Builder(this)
+            .setTitle(sys.name + " opens with\u2026")
+            .setSingleChoiceItems(labels.toArray(new String[0]), checked, (d, which) -> {
+                prefs.edit().putString("emu_" + sys.id, values.get(which)).apply();
+                toast(sys.name + " \u2192 " + labels.get(which));
+                d.dismiss();
+                if (after != null) after.run();
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
     // ---------- launching ----------
+    void launchGame(Game g) {
+        Systems.Sys sys = Systems.BY_ID.get(g.systemId);
+        String[] r = resolvedEmulator(sys);
+        if (r == null) { launchDialog(g); return; }
+        toast("Launching " + g.title + " in " + r[1] + "\u2026");
+        if (r[0].equals("retroarch")) launchRetroArch(g, sys, r[2]);
+        else launchStandalone(g, r[2]);
+    }
+
     void launchDialog(Game g) {
         Systems.Sys sys = Systems.BY_ID.get(g.systemId);
         List<String> labels = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
         String ra = retroArchPackage();
         if (ra != null && sys.cores.length > 0) {
-            labels.add("▶ RetroArch — " + coreFor(sys) + " core");
+            labels.add("\u25b6 RetroArch \u2014 " + coreFor(sys) + " core");
             actions.add(() -> launchRetroArch(g, sys, ra));
         }
         for (String entry : sys.standalone) {
             String[] parts = entry.split("\\|");
             if (parts.length == 2 && isInstalled(parts[1])) {
-                labels.add("▶ " + parts[0]);
+                labels.add("\u25b6 " + parts[0]);
                 final String p = parts[1];
                 actions.add(() -> launchStandalone(g, p));
             }
         }
-        labels.add(favorites.contains(g.key()) ? "★ Remove from favorites" : "★ Add to favorites");
+        if (labels.isEmpty()) {
+            labels.add("No emulator found \u2014 open RetroArch setup");
+            actions.add(() -> showRetroArch());
+        }
+        labels.add(favorites.contains(g.key()) ? "\u2605 Remove from favorites" : "\u2605 Add to favorites");
         actions.add(() -> {
             if (favorites.contains(g.key())) favorites.remove(g.key()); else favorites.add(g.key());
             prefs.edit().putStringSet("favorites", favorites).apply();
         });
+        labels.add("Change " + sys.name + " emulator\u2026 (now: " + emulatorLabel(sys) + ")");
+        actions.add(() -> pickEmulator(sys, null));
         if (sys.cores.length > 0) {
-            labels.add("Change " + sys.name + " core…");
+            labels.add("Change " + sys.name + " RetroArch core\u2026");
             actions.add(() -> pickCore(sys, null));
         }
-        String msg = sys.name + (sys.note.isEmpty() ? "" : "\n" + sys.note);
-        if (ra == null && sys.standalone.length == 0)
-            msg += "\n\nNo emulator found. Install RetroArch from the RetroArch tab.";
+        if (!sys.note.isEmpty()) {
+            labels.add("\u2139 " + sys.note);
+            actions.add(() -> toast(sys.note));
+        }
+        // NOTE: no setMessage() here \u2014 message + items together collapses the
+        // item list off-screen on handheld displays (the 0.1.4 launch bug).
         new AlertDialog.Builder(this)
-            .setTitle(g.title)
-            .setMessage(msg)
+            .setTitle(g.title + "  \u2022  " + sys.name)
             .setItems(labels.toArray(new String[0]), (d, which) -> actions.get(which).run())
             .setNegativeButton("Close", null)
             .show();
@@ -747,24 +908,29 @@ public class MainActivity extends Activity {
     void launchRetroArch(Game g, Systems.Sys sys, String pkg) {
         String romPath = realPath(g.uri);
         String core = coreFor(sys);
+        try { grantUriPermission(pkg, g.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+        catch (Exception ignored) {}
         Intent i = new Intent(Intent.ACTION_MAIN);
         i.setComponent(new ComponentName(pkg, "com.retroarch.browser.retroactivity.RetroActivityFuture"));
         i.putExtra("ROM", romPath != null ? romPath : g.uri.toString());
-        // Standard core locations; RetroArch resolves the first that exists in its own storage.
         i.putExtra("LIBRETRO", "/data/data/" + pkg + "/cores/" + core + "_libretro_android.so");
         i.putExtra("CONFIGFILE", "/storage/emulated/0/Android/data/" + pkg + "/files/retroarch.cfg");
         i.putExtra("IME", "com.android.inputmethod.latin/.LatinIME");
-        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            ApplicationInfo ai = getPackageManager().getApplicationInfo(pkg, 0);
+            i.putExtra("DATADIR", ai.dataDir);
+            i.putExtra("APK", ai.sourceDir);
+        } catch (Exception ignored) {}
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             startActivity(i);
             markRecent(g);
         } catch (Exception e) {
-            // Fallback: plain launch of RetroArch with guidance.
             new AlertDialog.Builder(this)
                 .setTitle("Couldn't start RetroArch directly")
                 .setMessage("RetroArch refused the launch (" + e.getMessage() + ").\n\n" +
-                    "Checklist:\n• Core downloaded? Online Updater → Core Downloader → " + core + "\n" +
-                    "• ROM folder readable by RetroArch? Grant it storage access in Android Settings → Apps → RetroArch → Permissions.\n\n" +
+                    "Checklist:\n\u2022 Core downloaded? Online Updater \u2192 Core Downloader \u2192 " + core + "\n" +
+                    "\u2022 ROM folder readable by RetroArch? Grant it storage access in Android Settings \u2192 Apps \u2192 RetroArch \u2192 Permissions.\n\n" +
                     "Opening RetroArch so you can check.")
                 .setPositiveButton("Open RetroArch", (d, w) -> {
                     Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
@@ -775,15 +941,30 @@ public class MainActivity extends Activity {
     }
 
     void launchStandalone(Game g, String pkg) {
+        try { grantUriPermission(pkg, g.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+        catch (Exception ignored) {}
         Intent i = new Intent(Intent.ACTION_VIEW);
         i.setPackage(pkg);
         i.setDataAndType(g.uri, "*/*");
-        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             startActivity(i);
             markRecent(g);
         } catch (Exception e) {
-            toast("That emulator couldn't open the file. Try RetroArch instead.");
+            String path = realPath(g.uri);
+            boolean ok = false;
+            if (path != null) {
+                try {
+                    Intent i2 = new Intent(Intent.ACTION_VIEW);
+                    i2.setPackage(pkg);
+                    i2.setDataAndType(Uri.fromFile(new File(path)), "*/*");
+                    i2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i2);
+                    markRecent(g);
+                    ok = true;
+                } catch (Exception ignored) {}
+            }
+            if (!ok) toast("That emulator couldn't open the file. Long-press the game for other options.");
         }
     }
 
@@ -810,7 +991,7 @@ public class MainActivity extends Activity {
             Button b = new Button(this);
             b.setText(ACCENT_NAMES[i]); b.setTextColor(TEXT); b.setTextSize(13); b.setAllCaps(false);
             GradientDrawable bg = round(c, dp(10));
-            b.setBackground(bg); b.setFocusable(true);
+            b.setBackground(bg); b.setFocusable(true); b.setFocusableInTouchMode(true);
             b.setPadding(dp(12), dp(10), dp(12), dp(10));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
             lp.rightMargin = dp(8); b.setLayoutParams(lp);
@@ -843,6 +1024,17 @@ public class MainActivity extends Activity {
         raBtn.setOnClickListener(v -> showRetroArch());
         content.addView(raBtn);
 
+        content.addView(tv("\nEmulator per system", 17, TEXT, true));
+        content.addView(tv("MixxDeck picks a default for each console/handheld. Tap any system to change " +
+            "which emulator opens its games \u2014 RetroArch (with its core), a standalone emulator, " +
+            "or Ask every time.", 13, MUTED, false));
+        for (Systems.Sys sys : Systems.ALL) {
+            if (!bySystem.isEmpty() && !bySystem.containsKey(sys.id)) continue;
+            Button b = bigBtn(sys.name + "  \u2192  " + emulatorLabel(sys));
+            b.setOnClickListener(v -> pickEmulator(sys, () -> showSettings()));
+            content.addView(b);
+        }
+
         content.addView(tv("\nUpdates", 17, TEXT, true));
         final TextView updateStatus = tv(updateStatusText(), 14, MUTED, false);
         content.addView(updateStatus);
@@ -864,6 +1056,7 @@ public class MainActivity extends Activity {
         content.addView(tv("MixxDeck " + ownVersionName() + " — built for Vern's handheld fleet.\n" +
             "No ROMs, BIOS, emulators or cores bundled. No accounts, no tracking, no ads.\n" +
             "Your games and saves stay yours; MixxDeck only reads the folder you pick.", 14, MUTED, false));
+        focusFirst();
     }
 
 
@@ -904,7 +1097,7 @@ public class MainActivity extends Activity {
         GradientDrawable bg = round(RED, dp(12));
         bg.setStroke(dp(3), TEXT);
         b.setBackground(bg);
-        b.setFocusable(true); b.setClickable(true);
+        b.setFocusable(true); b.setFocusableInTouchMode(true); b.setClickable(true);
         b.setPadding(dp(16), dp(14), dp(16), dp(14));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(10);
@@ -1127,43 +1320,56 @@ public class MainActivity extends Activity {
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
             View f = getCurrentFocus();
             switch (e.getKeyCode()) {
+                case KeyEvent.KEYCODE_DPAD_UP:    return moveFocus(View.FOCUS_UP);
+                case KeyEvent.KEYCODE_DPAD_DOWN:  return moveFocus(View.FOCUS_DOWN);
+                case KeyEvent.KEYCODE_DPAD_LEFT:  return moveFocus(View.FOCUS_LEFT);
+                case KeyEvent.KEYCODE_DPAD_RIGHT: return moveFocus(View.FOCUS_RIGHT);
                 case KeyEvent.KEYCODE_BUTTON_A:
                 case KeyEvent.KEYCODE_BUTTON_START:
-                    if (f != null && f.isClickable()) { f.performClick(); return true; }
+                case KeyEvent.KEYCODE_DPAD_CENTER:
+                case KeyEvent.KEYCODE_ENTER:
+                case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                    if (f != null && f.isClickable() && !(f instanceof EditText)) {
+                        f.performClick(); return true;
+                    }
                     focusFirst(); return true;
                 case KeyEvent.KEYCODE_BUTTON_B:
+                case KeyEvent.KEYCODE_BACK:
                     onBackPressed(); return true;
                 case KeyEvent.KEYCODE_BUTTON_X:
                     if (f != null) { f.performLongClick(); return true; }
                     return true;
-                case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_DPAD_DOWN:
-                case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_DPAD_RIGHT:
-                    if (f == null) { focusFirst(); return true; }
-                    break;
+                case KeyEvent.KEYCODE_BUTTON_Y:
+                    if (f != null && f.getTag() instanceof Game) {
+                        launchDialog((Game) f.getTag()); return true;
+                    }
+                    return true;
             }
         }
         return super.dispatchKeyEvent(e);
     }
 
+    int lastStickDir = 0;
     @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
-        // Left stick / hat -> D-pad style focus movement (debounced).
+        // D-pad-as-hat and left stick -> geometric focus movement.
         if ((e.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
                 && e.getAction() == MotionEvent.ACTION_MOVE) {
             float x = e.getAxisValue(MotionEvent.AXIS_HAT_X);
             float y = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
             if (Math.abs(x) < 0.5f) x = e.getAxisValue(MotionEvent.AXIS_X);
             if (Math.abs(y) < 0.5f) y = e.getAxisValue(MotionEvent.AXIS_Y);
+            if (Math.abs(x) < 0.6f && Math.abs(y) < 0.6f) {
+                lastStickDir = 0;
+                return super.dispatchGenericMotionEvent(e);
+            }
+            int dir = Math.abs(x) > Math.abs(y)
+                    ? (x > 0 ? View.FOCUS_RIGHT : View.FOCUS_LEFT)
+                    : (y > 0 ? View.FOCUS_DOWN : View.FOCUS_UP);
             long now = System.currentTimeMillis();
-            if ((Math.abs(x) > 0.6f || Math.abs(y) > 0.6f) && now - lastStickMove > 220) {
+            if (dir != lastStickDir || now - lastStickMove > 240) {
+                lastStickDir = dir;
                 lastStickMove = now;
-                View f = getCurrentFocus();
-                if (f == null) { focusFirst(); return true; }
-                int dir = Math.abs(x) > Math.abs(y)
-                        ? (x > 0 ? View.FOCUS_RIGHT : View.FOCUS_LEFT)
-                        : (y > 0 ? View.FOCUS_DOWN : View.FOCUS_UP);
-                View next = FocusFinder.getInstance().findNextFocus(
-                        (ViewGroup) getWindow().getDecorView(), f, dir);
-                if (next != null) { next.requestFocus(); return true; }
+                return moveFocus(dir);
             }
             return true;
         }

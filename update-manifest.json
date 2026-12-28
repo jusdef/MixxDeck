@@ -1,6 +1,6 @@
 {
-  "versionCode": 5,
-  "versionName": "0.1.4",
-  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.4.apk",
-  "notes": "Update check is now live via GitHub: MixxDeck checks once a day and shows an update button on Home when a newer version is out (manual check in Settings > Updates). Includes the 0.1.2 tile/nav fixes and console artwork, and the 0.1.3 update button."
+  "versionCode": 6,
+  "versionName": "0.1.5",
+  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.5.apk",
+  "notes": "0.1.5: D-pad and joystick navigation fixed; tapping a game now launches it directly with the chosen emulator; new Settings > Emulator per system lets you pick RetroArch or a standalone emulator for each console/handheld (MixxDeck default or your choice)."
 }

@@ -118,6 +118,19 @@ the previous version.
   https://raw.githubusercontent.com/jusdef/MixxDeck/main/update-manifest.json
   (still editable in Settings > Updates if hosting ever moves).
 
+## 0.1.5 (Dec 28, 2026) — controller nav, direct launch, emulator choice
+- D-pad / joystick / hat navigation rewritten: geometric focus movement,
+  focusable-in-touch-mode tiles, reliable initial focus on every screen.
+- Tapping a game (or pressing A) launches it directly with the chosen
+  emulator. The old options dialog collapsed its item list off-screen
+  (message + items together); fixed, and now on Y / Ask mode.
+- Settings > Emulator per system: MixxDeck picks a default per
+  console/handheld (standalone preferred for GameCube/Wii/3DS/PS2/PSP,
+  RetroArch core otherwise); user can change any system to RetroArch,
+  a standalone emulator, Auto, or Ask every time.
+- RetroArch launch intent now includes DATADIR/APK extras and a URI
+  read grant; standalone launch falls back to a real file path.
+
 ## 0.1.4 (Dec 28, 2026) — GitHub update hosting live
 - `DEFAULT_UPDATE_MANIFEST_URL` now points at
   https://raw.githubusercontent.com/jusdef/MixxDeck/main/update-manifest.json
