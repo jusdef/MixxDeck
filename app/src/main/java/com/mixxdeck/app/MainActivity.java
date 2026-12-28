@@ -1,0 +1,1177 @@
+package com.mixxdeck.app;
+
+import android.app.*;
+import android.content.*;
+import android.content.pm.*;
+import android.database.Cursor;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.net.Uri;
+import android.os.*;
+import android.provider.DocumentsContract;
+import android.text.*;
+import android.view.*;
+import android.widget.*;
+import android.app.DownloadManager;
+import java.io.*;
+import java.net.*;
+import org.json.JSONObject;
+import java.util.*;
+import java.util.concurrent.*;
+
+/**
+ * MixxDeck 0.1.3 — an original retro frontend for Android handhelds.
+ * Launcher icon: puzzle M on vinyl (7B). Splash: groove M (9B).
+ * Library scanning via SAF, RetroArch-first launching, standalone fallback.
+ * No ROMs, BIOS, emulators or cores are bundled.
+ */
+public class MainActivity extends Activity {
+    // ---------- palette ----------
+    static final int BG = 0xFF0B1220, PANEL = 0xFF14213A, PANEL2 = 0xFF1B2C4D;
+    static final int TEXT = 0xFFF2F5FA, MUTED = 0xFF9FB2CC, RED = 0xFFED174C;
+    static final int[] ACCENTS = {0xFF006BB6, 0xFFED174C, 0xFF00A651, 0xFFF5A800, 0xFF7B2FF7, 0xFF00B8C4};
+    static final String[] ACCENT_NAMES = {"Sixers Blue","Sixers Red","Green","Gold","Purple","Teal"};
+
+    // ---------- in-app updates ----------
+    // Update manifest hosted on GitHub (jusdef/MixxDeck); APKs live in releases/.
+    // The URL is editable in Settings > Updates (persisted) if hosting ever moves.
+    // Manifest format: {"versionCode":5,"versionName":"0.1.4","apkUrl":"https://…/mixxdeck-0.1.4.apk","notes":"…"}
+    static final String DEFAULT_UPDATE_MANIFEST_URL =
+            "https://raw.githubusercontent.com/jusdef/MixxDeck/main/update-manifest.json";
+    static final long UPDATE_CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000; // once a day
+
+    SharedPreferences prefs;
+    int accent, cols;
+    Uri rootUri;
+    final List<Game> games = new ArrayList<>();
+    final Map<String, List<Game>> bySystem = new LinkedHashMap<>();
+    Set<String> favorites = new HashSet<>();
+    List<String> recents = new ArrayList<>();
+    LinearLayout content;
+    TextView statusLine;
+    final ExecutorService io = Executors.newFixedThreadPool(3);
+    final Map<String, Bitmap> artCache = new HashMap<>();
+    String currentView = "home";
+    View firstFocus;
+    long lastStickMove = 0;
+    int gamesLimit = 240;
+    // cached update info (from last successful check, persisted)
+    int updateVersionCode = 0;
+    String updateVersionName = "", updateApkUrl = "", updateNotes = "";
+    long pendingDownloadId = -1;
+    BroadcastReceiver downloadReceiver;
+
+    static class Game {
+        String title, fileName, systemId;
+        Uri uri, artUri;
+        String key() { return uri.toString(); }
+    }
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        prefs = getSharedPreferences("mixxdeck", MODE_PRIVATE);
+        accent = prefs.getInt("accent", ACCENTS[0]);
+        cols = prefs.getInt("cols", 5);
+        favorites = new HashSet<>(prefs.getStringSet("favorites", new HashSet<>()));
+        String r = prefs.getString("recents", "");
+        if (!r.isEmpty()) recents = new ArrayList<>(Arrays.asList(r.split("\n")));
+        String root = prefs.getString("rootUri", null);
+        if (root != null) rootUri = Uri.parse(root);
+        updateVersionCode = prefs.getInt("updateVersionCode", 0);
+        updateVersionName = prefs.getString("updateVersionName", "");
+        updateApkUrl = prefs.getString("updateApkUrl", "");
+        updateNotes = prefs.getString("updateNotes", "");
+        buildShell();
+        if (rootUri != null) scan(); else showHome();
+        if (b == null) showSplash();
+        maybeAutoCheckForUpdates();
+    }
+
+    // ---------- splash (groove M artwork, ~1.2s, tap/key to skip) ----------
+    void showSplash() {
+        final FrameLayout decor = (FrameLayout) getWindow().getDecorView();
+        final ImageView splash = new ImageView(this);
+        splash.setImageResource(R.drawable.splash);
+        splash.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        splash.setBackgroundColor(0xFF101434);
+        splash.setClickable(true);
+        decor.addView(splash, new FrameLayout.LayoutParams(-1, -1));
+        final Handler handler = new Handler(Looper.getMainLooper());
+        final Runnable dismiss = new Runnable() {
+            @Override public void run() {
+                // Remove outright: a fading overlay still intercepts touches/focus.
+                splash.setClickable(false);
+                splash.setFocusable(false);
+                splash.setVisibility(View.GONE);
+                if (splash.getParent() != null) decor.removeView(splash);
+                focusFirst();
+            }
+        };
+        splash.setOnClickListener(v -> { handler.removeCallbacks(dismiss); dismiss.run(); });
+        handler.postDelayed(dismiss, 1200);
+    }
+
+    void focusFirst() {
+        if (firstFocus != null) firstFocus.post(() -> firstFocus.requestFocus());
+    }
+
+    // ---------- shell ----------
+    int widthDp() {
+        return Math.round(getResources().getDisplayMetrics().widthPixels
+                / getResources().getDisplayMetrics().density);
+    }
+    int effectiveCols(int minTileDp, int maxCols) {
+        int avail = Math.max(240, widthDp() - 32);
+        int byWidth = Math.max(2, avail / minTileDp);
+        return Math.max(2, Math.min(maxCols, byWidth));
+    }
+
+    void buildShell() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        int w = widthDp();
+        boolean narrow = w < 760;
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(dp(narrow ? 10 : 16), dp(8), dp(8), dp(6));
+        float logoSize = narrow ? 20 : 26;
+        top.addView(tv("Mixx", logoSize, accent, true));
+        top.addView(tv("Deck", logoSize, TEXT, true));
+        if (w >= 900) top.addView(tv("  your games, one shelf", 13, MUTED, false));
+
+        // Nav lives in its own horizontal scroller: it can never clip off-screen,
+        // on any width. Title stays fixed; nav scrolls/shrinks instead.
+        HorizontalScrollView navScroll = new HorizontalScrollView(this);
+        navScroll.setHorizontalScrollBarEnabled(false);
+        navScroll.setFocusable(false);
+        navScroll.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setGravity(Gravity.CENTER_VERTICAL);
+        nav.addView(navBtn("Home", v -> showHome()));
+        nav.addView(navBtn("Favorites", v -> showGames("Favorites", filterFavs())));
+        nav.addView(navBtn("Recent", v -> showGames("Recently Played", filterRecents())));
+        nav.addView(navBtn("Search", v -> showSearch()));
+        nav.addView(navBtn("RetroArch", v -> showRetroArch()));
+        nav.addView(navBtn("Settings", v -> showSettings()));
+        navScroll.addView(nav);
+        LinearLayout.LayoutParams navLp = new LinearLayout.LayoutParams(0, -2, 1);
+        navLp.leftMargin = dp(10);
+        top.addView(navScroll, navLp);
+        root.addView(top);
+
+        View stripe = new View(this);
+        stripe.setBackgroundColor(RED);
+        root.addView(stripe, new LinearLayout.LayoutParams(-1, dp(3)));
+
+        statusLine = tv("", 12, MUTED, false);
+        statusLine.setPadding(dp(16), dp(4), dp(16), dp(4));
+        statusLine.setSingleLine(true);
+        statusLine.setEllipsize(TextUtils.TruncateAt.END);
+        root.addView(statusLine);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFocusable(false);
+        scroll.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        scroll.setFillViewport(true);
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(8), dp(16), dp(24));
+        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(root);
+        updateStatus();
+    }
+
+    Button navBtn(String label, View.OnClickListener l) {
+        Button btn = new Button(this);
+        btn.setText(label); btn.setTextColor(TEXT);
+        btn.setTextSize(widthDp() < 760 ? 13 : 14);
+        btn.setAllCaps(false); btn.setFocusable(true); btn.setClickable(true);
+        btn.setSingleLine(true);
+        btn.setOnFocusChangeListener((v, f) -> { if (f) v.requestRectangleOnScreen(
+            new Rect(0, 0, v.getWidth(), v.getHeight()), false); });
+        btn.setBackground(stateBg(PANEL));
+        btn.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = dp(6); btn.setLayoutParams(lp);
+        btn.setPadding(dp(widthDp() < 760 ? 10 : 14), dp(8), dp(widthDp() < 760 ? 10 : 14), dp(8));
+        return btn;
+    }
+
+    StateListDrawable stateBg(int fill) {
+        GradientDrawable normal = round(fill, dp(10));
+        GradientDrawable focused = round(PANEL2, dp(10));
+        focused.setStroke(dp(3), accent);
+        StateListDrawable s = new StateListDrawable();
+        s.addState(new int[]{android.R.attr.state_focused}, focused);
+        s.addState(new int[]{android.R.attr.state_pressed}, focused);
+        s.addState(new int[]{}, normal);
+        return s;
+    }
+    GradientDrawable round(int color, int radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color); g.setCornerRadius(radius);
+        return g;
+    }
+    TextView tv(String s, float size, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s); t.setTextSize(size); t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+    int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    void updateStatus() {
+        String ra = retroArchPackage();
+        String raTxt = ra == null ? "RetroArch: not installed" : "RetroArch: ready (" + ra + ")";
+        String lib = rootUri == null ? "No ROM folder selected" : games.size() + " games • " + bySystem.size() + " systems";
+        statusLine.setText(lib + "   •   " + raTxt);
+    }
+
+    // ---------- home ----------
+    void showHome() {
+        currentView = "home";
+        content.removeAllViews();
+        addUpdateBanner();
+        if (rootUri == null) {
+            content.addView(tv("Welcome to MixxDeck", 24, TEXT, true));
+            content.addView(tv("\nPick the folder that holds your ROMs. MixxDeck reads ES-DE style system folders " +
+                "(nes, snes, gba, psx, psp, nds, arcade…) and never changes your files.\n", 15, MUTED, false));
+            Button pick = bigBtn("Choose ROM folder");
+            pick.setOnClickListener(v -> pickFolder());
+            content.addView(pick);
+            firstFocus = pick; focusFirst();
+            content.addView(tv("\nRetroArch is the built-in engine. " +
+                (retroArchPackage() == null ? "It isn't installed yet — open the RetroArch tab for one-tap setup."
+                                            : "Yours is installed and ready."), 15, MUTED, false));
+            return;
+        }
+        // quick rows (scrollable so chips never clip or get squeezed)
+        HorizontalScrollView chipScroll = new HorizontalScrollView(this);
+        chipScroll.setHorizontalScrollBarEnabled(false);
+        chipScroll.setFocusable(false);
+        chipScroll.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        Button fav = bigBtn("★ Favorites (" + filterFavs().size() + ")");
+        fav.setOnClickListener(v -> showGames("Favorites", filterFavs()));
+        Button rec = bigBtn("◷ Recent (" + filterRecents().size() + ")");
+        rec.setOnClickListener(v -> showGames("Recently Played", filterRecents()));
+        Button all = bigBtn("All games (" + games.size() + ")");
+        all.setOnClickListener(v -> showGames("All Games", games));
+        row.addView(fav); row.addView(rec); row.addView(all);
+        chipScroll.addView(row);
+        content.addView(chipScroll);
+        if (!updateAvailable()) firstFocus = fav;
+        content.addView(tv("\nSystems", 20, TEXT, true));
+
+        final List<Systems.Sys> sysList = new ArrayList<>();
+        for (Systems.Sys sys : Systems.ALL) if (bySystem.containsKey(sys.id)) sysList.add(sys);
+        // Manual tile rows (no GridView nested in a ScrollView: that swallowed
+        // item clicks and made tiles unreachable by D-pad focus search).
+        int sysCols = effectiveCols(150, Math.max(3, cols - 1));
+        LinearLayout sysRow = null;
+        for (int i = 0; i < sysList.size(); i++) {
+            if (i % sysCols == 0) {
+                sysRow = new LinearLayout(this);
+                sysRow.setOrientation(LinearLayout.HORIZONTAL);
+                content.addView(sysRow);
+            }
+            final Systems.Sys sys = sysList.get(i);
+            LinearLayout tile = tileBase();
+            ImageView art = new ImageView(this);
+            art.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(78)));
+            art.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            art.setBackground(round(PANEL2, dp(8)));
+            art.setImageDrawable(new ConsoleArt(sys.id));
+            tile.addView(art);
+            TextView name = tv(sys.name, 16, TEXT, true);
+            name.setMaxLines(2); name.setEllipsize(TextUtils.TruncateAt.END);
+            tile.addView(name);
+            tile.addView(tv(bySystem.get(sys.id).size() + " games", 13, MUTED, false));
+            String core = coreFor(sys);
+            tile.addView(tv(core.isEmpty() ? " " : "core: " + core, 12, accent, false));
+            tile.setOnClickListener(v -> showGames(sys.name, bySystem.get(sys.id)));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            lp.setMargins(dp(5), dp(5), dp(5), dp(5));
+            tile.setLayoutParams(lp);
+            sysRow.addView(tile);
+        }
+        if (sysRow != null) while (sysRow.getChildCount() < sysCols) {
+            View sp = new View(this);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, 1, 1);
+            lp.setMargins(dp(5), dp(5), dp(5), dp(5)); sp.setLayoutParams(lp);
+            sysRow.addView(sp);
+        }
+        if (sysList.isEmpty())
+            content.addView(tv("\nNo system folders found in that folder yet. Expected subfolders like nes, snes, gba, psx… " +
+                "Check Settings to pick a different folder.", 15, MUTED, false));
+        focusFirst();
+    }
+
+    LinearLayout tileBase() {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setPadding(dp(12), dp(12), dp(12), dp(12));
+        tile.setBackground(stateBg(PANEL));
+        tile.setFocusable(true);
+        tile.setClickable(true);
+        tile.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        tile.setOnFocusChangeListener((v, f) -> {
+            v.setScaleX(f ? 1.03f : 1f); v.setScaleY(f ? 1.03f : 1f);
+            if (f) v.requestRectangleOnScreen(
+                new Rect(0, 0, v.getWidth(), v.getHeight()), false);
+        });
+        return tile;
+    }
+    Button bigBtn(String label) {
+        Button b = new Button(this);
+        b.setText(label); b.setTextColor(TEXT); b.setTextSize(15); b.setAllCaps(false);
+        b.setBackground(stateBg(PANEL)); b.setFocusable(true); b.setClickable(true);
+        b.setSingleLine(true);
+        b.setOnFocusChangeListener((v, f) -> { if (f) v.requestRectangleOnScreen(
+            new Rect(0, 0, v.getWidth(), v.getHeight()), false); });
+        b.setPadding(dp(16), dp(12), dp(16), dp(12));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.rightMargin = dp(10); lp.bottomMargin = dp(8);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    // ---------- games grid ----------
+    void showGames(String title, List<Game> list) { gamesLimit = 240; showGamesPage(title, list); }
+
+    void showGamesPage(String title, List<Game> list) {
+        currentView = "games";
+        content.removeAllViews();
+        content.addView(tv(title + "  (" + list.size() + ")", 22, TEXT, true));
+        content.addView(tv("Press A / tap to play • long-press to favorite", 12, MUTED, false));
+        final List<Game> items = new ArrayList<>(list);
+        Collections.sort(items, (a, b) -> a.title.compareToIgnoreCase(b.title));
+        int shown = Math.min(items.size(), gamesLimit);
+        int gameCols = effectiveCols(140, cols);
+        LinearLayout row = null;
+        firstFocus = null;
+        for (int i = 0; i < shown; i++) {
+            if (i % gameCols == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                content.addView(row);
+            }
+            final Game g = items.get(i);
+            LinearLayout tile = tileBase();
+            ImageView iv = new ImageView(MainActivity.this);
+            iv.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(100)));
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setBackground(round(PANEL2, dp(8)));
+            if (g.artUri != null) loadArt(g.artUri, iv);
+            else iv.setImageDrawable(placeholder(g));
+            tile.addView(iv);
+            TextView t = tv((favorites.contains(g.key()) ? "★ " : "") + g.title, 14, TEXT, true);
+            t.setMaxLines(2); t.setEllipsize(TextUtils.TruncateAt.END);
+            tile.addView(t);
+            Systems.Sys sys = Systems.BY_ID.get(g.systemId);
+            tile.addView(tv(sys == null ? "" : sys.name, 11, MUTED, false));
+            tile.setOnClickListener(v -> launchDialog(g));
+            tile.setOnLongClickListener(v -> {
+                if (favorites.contains(g.key())) favorites.remove(g.key()); else favorites.add(g.key());
+                prefs.edit().putStringSet("favorites", favorites).apply();
+                toast(favorites.contains(g.key()) ? "★ Added to favorites" : "Removed from favorites");
+                showGamesPage(title, list);
+                return true;
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            lp.setMargins(dp(5), dp(5), dp(5), dp(5));
+            tile.setLayoutParams(lp);
+            row.addView(tile);
+            if (firstFocus == null) firstFocus = tile;
+        }
+        if (row != null) while (row.getChildCount() < gameCols) {
+            View sp = new View(this);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, 1, 1);
+            lp.setMargins(dp(5), dp(5), dp(5), dp(5)); sp.setLayoutParams(lp);
+            row.addView(sp);
+        }
+        if (items.isEmpty()) content.addView(tv("\nNothing here yet.", 15, MUTED, false));
+        if (shown < items.size()) {
+            Button more = bigBtn("Show more (" + shown + " of " + items.size() + ")");
+            more.setOnClickListener(v -> { gamesLimit += 240; showGamesPage(title, list); });
+            content.addView(more);
+        }
+        focusFirst();
+    }
+
+    Drawable placeholder(Game g) {
+        return new Drawable() {
+            public void draw(Canvas c) {
+                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                p.setColor(PANEL2); c.drawRect(getBounds(), p);
+                p.setColor(accent);
+                c.drawRect(getBounds().left, getBounds().bottom - dp(6), getBounds().right, getBounds().bottom, p);
+                p.setColor(TEXT); p.setTextSize(dp(28)); p.setTypeface(Typeface.DEFAULT_BOLD);
+                String letter = g.title.isEmpty() ? "?" : g.title.substring(0, 1).toUpperCase(Locale.US);
+                float w = p.measureText(letter);
+                c.drawText(letter, getBounds().centerX() - w / 2, getBounds().centerY() + dp(10), p);
+            }
+            public void setAlpha(int a) {}
+            public void setColorFilter(ColorFilter f) {}
+            public int getOpacity() { return PixelFormat.OPAQUE; }
+        };
+    }
+
+    void loadArt(Uri uri, ImageView iv) {
+        String k = uri.toString();
+        Bitmap cached = artCache.get(k);
+        if (cached != null) { iv.setImageBitmap(cached); return; }
+        iv.setTag(k);
+        io.execute(() -> {
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inSampleSize = 2;
+                Bitmap bmp = BitmapFactory.decodeStream(in, null, o);
+                if (bmp != null) {
+                    artCache.put(k, bmp);
+                    runOnUiThread(() -> { if (k.equals(iv.getTag())) iv.setImageBitmap(bmp); });
+                }
+            } catch (Exception ignored) {}
+        });
+    }
+
+    void showSearch() {
+        currentView = "search";
+        content.removeAllViews();
+        content.addView(tv("Search your library", 22, TEXT, true));
+        EditText et = new EditText(this);
+        et.setHint("Type a game title…");
+        et.setTextColor(TEXT); et.setHintTextColor(MUTED);
+        et.setBackground(stateBg(PANEL));
+        et.setPadding(dp(14), dp(12), dp(14), dp(12));
+        content.addView(et);
+        LinearLayout results = new LinearLayout(this);
+        results.setOrientation(LinearLayout.VERTICAL);
+        content.addView(results);
+        et.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+                String q = s.toString().trim().toLowerCase(Locale.US);
+                results.removeAllViews();
+                if (q.length() < 2) return;
+                int shown = 0;
+                for (Game g : games) {
+                    if (!g.title.toLowerCase(Locale.US).contains(q)) continue;
+                    Button bb = bigBtn(g.title + "  —  " + Systems.BY_ID.get(g.systemId).name);
+                    bb.setOnClickListener(v -> launchDialog(g));
+                    results.addView(bb);
+                    if (++shown >= 40) break;
+                }
+                if (shown == 0) results.addView(tv("No matches.", 14, MUTED, false));
+            }
+            public void afterTextChanged(Editable s) {}
+        });
+        firstFocus = et; et.requestFocus();
+    }
+
+    List<Game> filterFavs() {
+        List<Game> out = new ArrayList<>();
+        for (Game g : games) if (favorites.contains(g.key())) out.add(g);
+        return out;
+    }
+    List<Game> filterRecents() {
+        Map<String, Game> map = new HashMap<>();
+        for (Game g : games) map.put(g.key(), g);
+        List<Game> out = new ArrayList<>();
+        for (String k : recents) if (map.containsKey(k)) out.add(map.get(k));
+        return out;
+    }
+
+    // ---------- folder picking & scanning ----------
+    static final int REQ_FOLDER = 42;
+    void pickFolder() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(i, REQ_FOLDER);
+    }
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_FOLDER && res == RESULT_OK && data != null && data.getData() != null) {
+            rootUri = data.getData();
+            try {
+                getContentResolver().takePersistableUriPermission(rootUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Exception ignored) {}
+            prefs.edit().putString("rootUri", rootUri.toString()).apply();
+            scan();
+        }
+    }
+
+    static class Doc { String id, name, mime; boolean isDir() {
+        return DocumentsContract.Document.MIME_TYPE_DIR.equals(mime); } }
+
+    List<Doc> children(Uri tree, String parentId) {
+        List<Doc> out = new ArrayList<>();
+        Uri uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId);
+        try (Cursor c = getContentResolver().query(uri, new String[]{
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null)) {
+            if (c != null) while (c.moveToNext()) {
+                Doc d = new Doc();
+                d.id = c.getString(0); d.name = c.getString(1); d.mime = c.getString(2);
+                out.add(d);
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    void scan() {
+        statusLine.setText("Scanning library…");
+        io.execute(() -> {
+            List<Game> found = new ArrayList<>();
+            try {
+                String rootId = DocumentsContract.getTreeDocumentId(rootUri);
+                scanLevel(rootUri, rootId, 0, found);
+            } catch (Exception ignored) {}
+            runOnUiThread(() -> {
+                games.clear(); games.addAll(found);
+                bySystem.clear();
+                for (Game g : games) bySystem.computeIfAbsent(g.systemId, k -> new ArrayList<>()).add(g);
+                updateStatus();
+                showHome();
+                toast("Library ready: " + games.size() + " games");
+            });
+        });
+    }
+
+    void scanLevel(Uri tree, String dirId, int depth, List<Game> found) {
+        for (Doc d : children(tree, dirId)) {
+            if (!d.isDir()) continue;
+            Systems.Sys sys = Systems.BY_ALIAS.get(d.name.toLowerCase(Locale.US));
+            if (sys != null) scanSystem(tree, d, sys, found);
+            else if (depth < 1) scanLevel(tree, d.id, depth + 1, found); // e.g. roms/ wrapper
+        }
+    }
+
+    void scanSystem(Uri tree, Doc sysDir, Systems.Sys sys, List<Game> found) {
+        Map<String, Uri> art = new HashMap<>();
+        List<Doc> files = new ArrayList<>();
+        collect(tree, sysDir.id, 0, files, art);
+        Set<String> exts = new HashSet<>(Arrays.asList(sys.exts));
+        for (Doc f : files) {
+            String ext = extOf(f.name);
+            if (!exts.contains(ext)) continue;
+            if (f.name.toLowerCase(Locale.US).startsWith(".")) continue;
+            Game g = new Game();
+            g.fileName = f.name;
+            g.title = cleanTitle(f.name);
+            g.systemId = sys.id;
+            g.uri = DocumentsContract.buildDocumentUriUsingTree(tree, f.id);
+            String base = baseOf(f.name).toLowerCase(Locale.US);
+            g.artUri = art.get(base);
+            if (g.artUri == null) g.artUri = art.get(g.title.toLowerCase(Locale.US));
+            found.add(g);
+        }
+    }
+
+    void collect(Uri tree, String dirId, int depth, List<Doc> files, Map<String, Uri> art) {
+        for (Doc d : children(tree, dirId)) {
+            String lower = d.name.toLowerCase(Locale.US);
+            if (d.isDir()) {
+                boolean artDir = lower.equals("images") || lower.equals("media") ||
+                        lower.equals("covers") || lower.equals("boxart") || lower.equals("screenshots");
+                if (artDir || depth < 2) collect(tree, d.id, depth + 1, files, art);
+            } else {
+                String ext = extOf(d.name);
+                if (ext.equals("png") || ext.equals("jpg") || ext.equals("jpeg") || ext.equals("webp")) {
+                    art.put(baseOf(d.name).toLowerCase(Locale.US),
+                            DocumentsContract.buildDocumentUriUsingTree(tree, d.id));
+                } else files.add(d);
+            }
+        }
+    }
+
+    String extOf(String name) {
+        int i = name.lastIndexOf('.');
+        return i < 0 ? "" : name.substring(i + 1).toLowerCase(Locale.US);
+    }
+    String baseOf(String name) {
+        int i = name.lastIndexOf('.');
+        return i < 0 ? name : name.substring(0, i);
+    }
+    String cleanTitle(String name) {
+        String t = baseOf(name);
+        t = t.replaceAll("\\s*\\([^)]*\\)", "").replaceAll("\\s*\\[[^]]*\\]", "");
+        t = t.replace('_', ' ').trim();
+        return t.isEmpty() ? baseOf(name) : t;
+    }
+
+    /** Best-effort real filesystem path from a SAF document URI (RetroArch prefers paths). */
+    String realPath(Uri uri) {
+        try {
+            String docId = DocumentsContract.getDocumentId(uri);
+            int colon = docId.indexOf(':');
+            if (colon < 0) return null;
+            String vol = docId.substring(0, colon), path = docId.substring(colon + 1);
+            if (vol.equals("primary")) return "/storage/emulated/0/" + path;
+            return "/storage/" + vol + "/" + path;
+        } catch (Exception e) { return null; }
+    }
+
+    // ---------- RetroArch integration ----------
+    String retroArchPackage() {
+        for (String[] v : Systems.RETROARCH_VARIANTS)
+            if (isInstalled(v[0])) return v[0];
+        return null;
+    }
+    boolean isInstalled(String pkg) {
+        try { getPackageManager().getPackageInfo(pkg, 0); return true; }
+        catch (Exception e) { return false; }
+    }
+    String appVersion(String pkg) {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(pkg, 0);
+            return pi.versionName == null ? "" : pi.versionName;
+        } catch (Exception e) { return ""; }
+    }
+    String coreFor(Systems.Sys s) {
+        if (s.cores.length == 0) return "";
+        return prefs.getString("core_" + s.id, s.cores[0]);
+    }
+
+    void showRetroArch() {
+        currentView = "retroarch";
+        content.removeAllViews();
+        content.addView(tv("RetroArch Engine", 24, TEXT, true));
+        String pkg = retroArchPackage();
+        if (pkg == null) {
+            content.addView(tv("\nRetroArch is not installed yet. It's free and open source — MixxDeck uses it as " +
+                "its engine but doesn't bundle it, so you always get official updates.\n", 15, MUTED, false));
+            Button play = bigBtn("Get RetroArch on Google Play");
+            play.setOnClickListener(v -> openUrl("https://play.google.com/store/apps/details?id=com.retroarch.aarch64"));
+            content.addView(play);
+            Button web = bigBtn("Get RetroArch from retroarch.com");
+            web.setOnClickListener(v -> openUrl("https://www.retroarch.com/?page=platforms"));
+            content.addView(web);
+            content.addView(tv("\nTip: on your handhelds the 64-bit build (com.retroarch.aarch64) is the right one.", 14, MUTED, false));
+        } else {
+            content.addView(tv("\nInstalled: " + pkg + "  •  version " + appVersion(pkg) + "\n", 15, TEXT, false));
+            Button open = bigBtn("Open RetroArch");
+            open.setOnClickListener(v -> {
+                Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+                if (i != null) startActivity(i);
+            });
+            content.addView(open);
+        }
+        content.addView(tv("\nDownloading cores (one time, inside RetroArch)", 18, TEXT, true));
+        content.addView(tv("1. Open RetroArch\n2. Main Menu → Online Updater → Core Downloader\n" +
+            "3. Download the cores listed below for the systems you play\n" +
+            "4. Also run Online Updater → Update Core Info Files and Update Assets once\n\n" +
+            "MixxDeck launches the exact core you pick per system. If a core is missing, RetroArch will say so — " +
+            "come back here, check the name, and grab it in the Core Downloader.", 14, MUTED, false));
+
+        content.addView(tv("\nCore checklist — tap a system to change its core", 18, TEXT, true));
+        for (Systems.Sys s : Systems.ALL) {
+            if (s.cores.length == 0) continue;
+            Button b = bigBtn(s.name + "  →  " + coreFor(s) + "_libretro_android.so");
+            b.setOnClickListener(v -> pickCore(s, () -> showRetroArch()));
+            content.addView(b);
+            if (!s.note.isEmpty()) content.addView(tv("   " + s.note, 12, MUTED, false));
+        }
+    }
+
+    void pickCore(Systems.Sys s, Runnable after) {
+        new AlertDialog.Builder(this)
+            .setTitle(s.name + " core")
+            .setItems(s.cores, (d, which) -> {
+                prefs.edit().putString("core_" + s.id, s.cores[which]).apply();
+                toast(s.name + " core: " + s.cores[which]);
+                if (after != null) after.run();
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    void openUrl(String url) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
+        catch (Exception e) { toast("No browser found for " + url); }
+    }
+
+    // ---------- launching ----------
+    void launchDialog(Game g) {
+        Systems.Sys sys = Systems.BY_ID.get(g.systemId);
+        List<String> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        String ra = retroArchPackage();
+        if (ra != null && sys.cores.length > 0) {
+            labels.add("▶ RetroArch — " + coreFor(sys) + " core");
+            actions.add(() -> launchRetroArch(g, sys, ra));
+        }
+        for (String entry : sys.standalone) {
+            String[] parts = entry.split("\\|");
+            if (parts.length == 2 && isInstalled(parts[1])) {
+                labels.add("▶ " + parts[0]);
+                final String p = parts[1];
+                actions.add(() -> launchStandalone(g, p));
+            }
+        }
+        labels.add(favorites.contains(g.key()) ? "★ Remove from favorites" : "★ Add to favorites");
+        actions.add(() -> {
+            if (favorites.contains(g.key())) favorites.remove(g.key()); else favorites.add(g.key());
+            prefs.edit().putStringSet("favorites", favorites).apply();
+        });
+        if (sys.cores.length > 0) {
+            labels.add("Change " + sys.name + " core…");
+            actions.add(() -> pickCore(sys, null));
+        }
+        String msg = sys.name + (sys.note.isEmpty() ? "" : "\n" + sys.note);
+        if (ra == null && sys.standalone.length == 0)
+            msg += "\n\nNo emulator found. Install RetroArch from the RetroArch tab.";
+        new AlertDialog.Builder(this)
+            .setTitle(g.title)
+            .setMessage(msg)
+            .setItems(labels.toArray(new String[0]), (d, which) -> actions.get(which).run())
+            .setNegativeButton("Close", null)
+            .show();
+    }
+
+    void markRecent(Game g) {
+        recents.remove(g.key());
+        recents.add(0, g.key());
+        while (recents.size() > 30) recents.remove(recents.size() - 1);
+        prefs.edit().putString("recents", TextUtils.join("\n", recents)).apply();
+    }
+
+    void launchRetroArch(Game g, Systems.Sys sys, String pkg) {
+        String romPath = realPath(g.uri);
+        String core = coreFor(sys);
+        Intent i = new Intent(Intent.ACTION_MAIN);
+        i.setComponent(new ComponentName(pkg, "com.retroarch.browser.retroactivity.RetroActivityFuture"));
+        i.putExtra("ROM", romPath != null ? romPath : g.uri.toString());
+        // Standard core locations; RetroArch resolves the first that exists in its own storage.
+        i.putExtra("LIBRETRO", "/data/data/" + pkg + "/cores/" + core + "_libretro_android.so");
+        i.putExtra("CONFIGFILE", "/storage/emulated/0/Android/data/" + pkg + "/files/retroarch.cfg");
+        i.putExtra("IME", "com.android.inputmethod.latin/.LatinIME");
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivity(i);
+            markRecent(g);
+        } catch (Exception e) {
+            // Fallback: plain launch of RetroArch with guidance.
+            new AlertDialog.Builder(this)
+                .setTitle("Couldn't start RetroArch directly")
+                .setMessage("RetroArch refused the launch (" + e.getMessage() + ").\n\n" +
+                    "Checklist:\n• Core downloaded? Online Updater → Core Downloader → " + core + "\n" +
+                    "• ROM folder readable by RetroArch? Grant it storage access in Android Settings → Apps → RetroArch → Permissions.\n\n" +
+                    "Opening RetroArch so you can check.")
+                .setPositiveButton("Open RetroArch", (d, w) -> {
+                    Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
+                    if (li != null) startActivity(li);
+                })
+                .setNegativeButton("Close", null).show();
+        }
+    }
+
+    void launchStandalone(Game g, String pkg) {
+        Intent i = new Intent(Intent.ACTION_VIEW);
+        i.setPackage(pkg);
+        i.setDataAndType(g.uri, "*/*");
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivity(i);
+            markRecent(g);
+        } catch (Exception e) {
+            toast("That emulator couldn't open the file. Try RetroArch instead.");
+        }
+    }
+
+    // ---------- settings ----------
+    void showSettings() {
+        currentView = "settings";
+        content.removeAllViews();
+        content.addView(tv("Settings", 24, TEXT, true));
+
+        content.addView(tv("\nROM folder", 17, TEXT, true));
+        content.addView(tv(rootUri == null ? "Not selected" : Uri.decode(rootUri.toString()), 13, MUTED, false));
+        Button pick = bigBtn("Choose ROM folder");
+        pick.setOnClickListener(v -> pickFolder());
+        content.addView(pick);
+        Button rescan = bigBtn("Rescan library");
+        rescan.setOnClickListener(v -> { if (rootUri != null) scan(); else toast("Pick a folder first"); });
+        content.addView(rescan);
+
+        content.addView(tv("\nAccent color", 17, TEXT, true));
+        LinearLayout accents = new LinearLayout(this);
+        accents.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < ACCENTS.length; i++) {
+            final int c = ACCENTS[i];
+            Button b = new Button(this);
+            b.setText(ACCENT_NAMES[i]); b.setTextColor(TEXT); b.setTextSize(13); b.setAllCaps(false);
+            GradientDrawable bg = round(c, dp(10));
+            b.setBackground(bg); b.setFocusable(true);
+            b.setPadding(dp(12), dp(10), dp(12), dp(10));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.rightMargin = dp(8); b.setLayoutParams(lp);
+            b.setOnClickListener(v -> {
+                accent = c;
+                prefs.edit().putInt("accent", c).apply();
+                buildShell(); showSettings();
+            });
+            accents.addView(b);
+        }
+        content.addView(accents);
+
+        content.addView(tv("\nGrid columns: " + cols, 17, TEXT, true));
+        LinearLayout colsRow = new LinearLayout(this);
+        colsRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int n = 3; n <= 8; n++) {
+            final int v = n;
+            Button b = bigBtn(String.valueOf(n));
+            b.setOnClickListener(x -> {
+                cols = v; prefs.edit().putInt("cols", v).apply(); showSettings();
+            });
+            colsRow.addView(b);
+        }
+        content.addView(colsRow);
+
+        content.addView(tv("\nRetroArch", 17, TEXT, true));
+        String pkg = retroArchPackage();
+        content.addView(tv(pkg == null ? "Not installed" : pkg + " • version " + appVersion(pkg), 14, MUTED, false));
+        Button raBtn = bigBtn("RetroArch setup & cores");
+        raBtn.setOnClickListener(v -> showRetroArch());
+        content.addView(raBtn);
+
+        content.addView(tv("\nUpdates", 17, TEXT, true));
+        final TextView updateStatus = tv(updateStatusText(), 14, MUTED, false);
+        content.addView(updateStatus);
+        Button checkBtn = bigBtn("Check for updates");
+        checkBtn.setOnClickListener(v -> checkForUpdates(true, updateStatus));
+        content.addView(checkBtn);
+        if (updateAvailable()) {
+            Button dlBtn = bigBtn("⬆ Download MixxDeck " + updateVersionName);
+            dlBtn.setOnClickListener(v -> confirmDownloadUpdate());
+            content.addView(dlBtn);
+        }
+        content.addView(tv("Update manifest URL (where MixxDeck looks for new versions):", 13, MUTED, false));
+        content.addView(tv(updateManifestUrl(), 12, MUTED, false));
+        Button editUrl = bigBtn("Edit update URL…");
+        editUrl.setOnClickListener(v -> editUpdateUrl());
+        content.addView(editUrl);
+
+        content.addView(tv("\nAbout", 17, TEXT, true));
+        content.addView(tv("MixxDeck " + ownVersionName() + " — built for Vern's handheld fleet.\n" +
+            "No ROMs, BIOS, emulators or cores bundled. No accounts, no tracking, no ads.\n" +
+            "Your games and saves stay yours; MixxDeck only reads the folder you pick.", 14, MUTED, false));
+    }
+
+
+    // ---------- in-app updates ----------
+    int ownVersionCode() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; }
+        catch (Exception e) { return 0; }
+    }
+    String ownVersionName() {
+        String v = appVersion(getPackageName());
+        return v.isEmpty() ? "?" : v;
+    }
+    String updateManifestUrl() {
+        String u = prefs.getString("updateManifestUrl", "");
+        return (u == null || u.trim().isEmpty()) ? DEFAULT_UPDATE_MANIFEST_URL : u.trim();
+    }
+    boolean updateAvailable() {
+        return updateVersionCode > ownVersionCode() && !updateApkUrl.isEmpty();
+    }
+    String updateStatusText() {
+        if (updateAvailable())
+            return "MixxDeck " + updateVersionName + " is available (you're on " + ownVersionName() + ")."
+                    + (updateNotes.isEmpty() ? "" : "\n" + updateNotes);
+        long last = prefs.getLong("lastUpdateCheck", 0);
+        if (last > 0)
+            return "You're on the latest version (" + ownVersionName() + "). Last checked "
+                    + new java.text.SimpleDateFormat("MMM d, h:mm a", Locale.US).format(new Date(last)) + ".";
+        return "You're on version " + ownVersionName() + ". Tap below to check for a newer one.";
+    }
+
+    /** Home banner: only when a newer version is known. Never a popup. */
+    void addUpdateBanner() {
+        if (!updateAvailable()) return;
+        Button b = new Button(this);
+        b.setText("⬆  MixxDeck update available — version " + updateVersionName + "  •  tap to download");
+        b.setTextColor(TEXT); b.setTextSize(16); b.setAllCaps(false);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        GradientDrawable bg = round(RED, dp(12));
+        bg.setStroke(dp(3), TEXT);
+        b.setBackground(bg);
+        b.setFocusable(true); b.setClickable(true);
+        b.setPadding(dp(16), dp(14), dp(16), dp(14));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(10);
+        b.setLayoutParams(lp);
+        b.setOnFocusChangeListener((v, f) -> {
+            v.setScaleX(f ? 1.02f : 1f); v.setScaleY(f ? 1.02f : 1f);
+            if (f) v.requestRectangleOnScreen(new Rect(0, 0, v.getWidth(), v.getHeight()), false);
+        });
+        b.setOnClickListener(v -> confirmDownloadUpdate());
+        content.addView(b);
+        if (!updateNotes.isEmpty()) {
+            TextView n = tv(updateNotes, 13, MUTED, false);
+            n.setPadding(dp(4), 0, dp(4), dp(8));
+            content.addView(n);
+        }
+        firstFocus = b;
+    }
+
+    void maybeAutoCheckForUpdates() {
+        long last = prefs.getLong("lastUpdateCheck", 0);
+        if (System.currentTimeMillis() - last < UPDATE_CHECK_INTERVAL_MS) return;
+        checkForUpdates(false, null);
+    }
+
+    /**
+     * Fetch the JSON manifest over HTTPS and compare versionCode.
+     * manual=true: report result with toast/dialog. Auto checks stay silent
+     * unless an update is found (then the Home banner appears).
+     */
+    void checkForUpdates(final boolean manual, final TextView statusView) {
+        if (manual) toast("Checking for updates…");
+        final String url = updateManifestUrl();
+        io.execute(() -> {
+            String error = null;
+            int vc = 0; String vn = "", apk = "", notes = "";
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(url).openConnection();
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(8000);
+                conn.setRequestProperty("User-Agent", "MixxDeck/" + ownVersionName());
+                int code = conn.getResponseCode();
+                if (code != 200) throw new IOException("HTTP " + code);
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(
+                        new InputStreamReader(conn.getInputStream(), "UTF-8"))) {
+                    String line;
+                    while ((line = r.readLine()) != null) sb.append(line);
+                }
+                JSONObject j = new JSONObject(sb.toString());
+                vc = j.optInt("versionCode", 0);
+                vn = j.optString("versionName", "");
+                apk = j.optString("apkUrl", "");
+                notes = j.optString("notes", "");
+                if (vc <= 0 || apk.isEmpty()) throw new IOException("manifest missing versionCode/apkUrl");
+            } catch (Exception e) {
+                error = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+            final String fError = error;
+            final int fVc = vc; final String fVn = vn, fApk = apk, fNotes = notes;
+            runOnUiThread(() -> {
+                if (fError != null) {
+                    if (manual) new AlertDialog.Builder(this)
+                        .setTitle("Couldn't check for updates")
+                        .setMessage("MixxDeck couldn't reach the update list (" + fError + ").\n\n"
+                            + "Check the handheld's Wi-Fi, or the update URL in Settings > Updates. "
+                            + "You're on version " + ownVersionName() + ".")
+                        .setPositiveButton("OK", null).show();
+                    return; // auto check: stay silent, retry next launch (throttle not stamped)
+                }
+                prefs.edit().putLong("lastUpdateCheck", System.currentTimeMillis()).apply();
+                boolean newer = fVc > ownVersionCode();
+                if (newer) {
+                    updateVersionCode = fVc; updateVersionName = fVn;
+                    updateApkUrl = fApk; updateNotes = fNotes;
+                } else {
+                    updateVersionCode = 0; updateVersionName = "";
+                    updateApkUrl = ""; updateNotes = "";
+                }
+                prefs.edit()
+                    .putInt("updateVersionCode", updateVersionCode)
+                    .putString("updateVersionName", updateVersionName)
+                    .putString("updateApkUrl", updateApkUrl)
+                    .putString("updateNotes", updateNotes).apply();
+                if (statusView != null) statusView.setText(updateStatusText());
+                if (newer) {
+                    if (manual) confirmDownloadUpdate();
+                    else if (currentView.equals("home")) showHome(); // banner appears
+                } else if (manual) {
+                    toast("You're on the latest version (" + ownVersionName() + ")");
+                }
+            });
+        });
+    }
+
+    void confirmDownloadUpdate() {
+        if (!updateAvailable()) { toast("You're on the latest version (" + ownVersionName() + ")"); return; }
+        String msg = "MixxDeck " + updateVersionName + " is ready (you're on " + ownVersionName() + ")."
+                + (updateNotes.isEmpty() ? "" : "\n\n" + updateNotes)
+                + "\n\nIt downloads in the background, then Android asks you to install it. "
+                + "Your library, favorites and settings stay put.";
+        new AlertDialog.Builder(this)
+            .setTitle("⬆ MixxDeck update available")
+            .setMessage(msg)
+            .setPositiveButton("Download update", (d, w) -> downloadUpdate())
+            .setNeutralButton("Open in browser", (d, w) -> openUrl(updateApkUrl))
+            .setNegativeButton("Later", null)
+            .show();
+    }
+
+    void downloadUpdate() {
+        try {
+            String fileName = "mixxdeck-" + updateVersionName + ".apk";
+            File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (dir != null && !dir.exists()) dir.mkdirs();
+            File dest = new File(dir, fileName);
+            if (dest.exists()) dest.delete();
+            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(updateApkUrl));
+            req.setTitle("MixxDeck " + updateVersionName);
+            req.setDescription("Downloading MixxDeck update…");
+            req.setMimeType("application/vnd.android.package-archive");
+            req.setNotificationVisibility(
+                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            req.setDestinationUri(Uri.fromFile(dest));
+            DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            pendingDownloadId = dm.enqueue(req);
+            registerDownloadReceiver(dest);
+            toast("Downloading MixxDeck " + updateVersionName + "…");
+        } catch (Exception e) {
+            new AlertDialog.Builder(this)
+                .setTitle("Download couldn't start")
+                .setMessage("Something went wrong starting the download (" + e.getMessage()
+                        + "). You can grab it in the browser instead.")
+                .setPositiveButton("Open in browser", (d, w) -> openUrl(updateApkUrl))
+                .setNegativeButton("Close", null).show();
+        }
+    }
+
+    void registerDownloadReceiver(final File dest) {
+        if (downloadReceiver != null) {
+            try { unregisterReceiver(downloadReceiver); } catch (Exception ignored) {}
+        }
+        downloadReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                long id = i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                if (id != pendingDownloadId) return;
+                try { unregisterReceiver(this); } catch (Exception ignored) {}
+                downloadReceiver = null;
+                DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                int status = -1;
+                try (Cursor cur = dm.query(new DownloadManager.Query().setFilterById(id))) {
+                    if (cur != null && cur.moveToFirst())
+                        status = cur.getInt(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                } catch (Exception ignored) {}
+                if (status == DownloadManager.STATUS_SUCCESSFUL && dest.exists()) {
+                    promptInstall(dest);
+                } else {
+                    new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Update download didn't finish")
+                        .setMessage("The download failed or was cancelled. Check Wi-Fi and try again, "
+                                + "or open the link in the browser.")
+                        .setPositiveButton("Try again", (d, w) -> downloadUpdate())
+                        .setNeutralButton("Open in browser", (d, w) -> openUrl(updateApkUrl))
+                        .setNegativeButton("Close", null).show();
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        if (Build.VERSION.SDK_INT >= 33)
+            registerReceiver(downloadReceiver, filter, Context.RECEIVER_EXPORTED);
+        else
+            registerReceiver(downloadReceiver, filter);
+    }
+
+    void promptInstall(File apk) {
+        Uri uri = Uri.parse("content://com.mixxdeck.app.apkprovider/" + apk.getName());
+        Intent i = new Intent(Intent.ACTION_VIEW);
+        i.setDataAndType(uri, "application/vnd.android.package-archive");
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(i);
+        } catch (Exception e) {
+            toast("Downloaded to " + apk.getAbsolutePath() + " — install it from Files.");
+        }
+    }
+
+    void editUpdateUrl() {
+        final EditText et = new EditText(this);
+        et.setText(updateManifestUrl());
+        et.setSelection(et.getText().length());
+        et.setSingleLine(true);
+        int pad = dp(16);
+        et.setPadding(pad, pad, pad, pad);
+        new AlertDialog.Builder(this)
+            .setTitle("Update manifest URL")
+            .setMessage("HTTPS address of the small JSON file that lists the latest MixxDeck version.")
+            .setView(et)
+            .setPositiveButton("Save", (d, w) -> {
+                String u = et.getText().toString().trim();
+                prefs.edit().putString("updateManifestUrl", u)
+                        .putLong("lastUpdateCheck", 0).apply();
+                toast(u.isEmpty() ? "Update URL reset to default" : "Update URL saved");
+                showSettings();
+            })
+            .setNeutralButton("Reset default", (d, w) -> {
+                prefs.edit().remove("updateManifestUrl")
+                        .putLong("lastUpdateCheck", 0).apply();
+                toast("Update URL reset to default");
+                showSettings();
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        if (e.getAction() == KeyEvent.ACTION_DOWN) {
+            View f = getCurrentFocus();
+            switch (e.getKeyCode()) {
+                case KeyEvent.KEYCODE_BUTTON_A:
+                case KeyEvent.KEYCODE_BUTTON_START:
+                    if (f != null && f.isClickable()) { f.performClick(); return true; }
+                    focusFirst(); return true;
+                case KeyEvent.KEYCODE_BUTTON_B:
+                    onBackPressed(); return true;
+                case KeyEvent.KEYCODE_BUTTON_X:
+                    if (f != null) { f.performLongClick(); return true; }
+                    return true;
+                case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_DPAD_DOWN:
+                case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_DPAD_RIGHT:
+                    if (f == null) { focusFirst(); return true; }
+                    break;
+            }
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        // Left stick / hat -> D-pad style focus movement (debounced).
+        if ((e.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+                && e.getAction() == MotionEvent.ACTION_MOVE) {
+            float x = e.getAxisValue(MotionEvent.AXIS_HAT_X);
+            float y = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
+            if (Math.abs(x) < 0.5f) x = e.getAxisValue(MotionEvent.AXIS_X);
+            if (Math.abs(y) < 0.5f) y = e.getAxisValue(MotionEvent.AXIS_Y);
+            long now = System.currentTimeMillis();
+            if ((Math.abs(x) > 0.6f || Math.abs(y) > 0.6f) && now - lastStickMove > 220) {
+                lastStickMove = now;
+                View f = getCurrentFocus();
+                if (f == null) { focusFirst(); return true; }
+                int dir = Math.abs(x) > Math.abs(y)
+                        ? (x > 0 ? View.FOCUS_RIGHT : View.FOCUS_LEFT)
+                        : (y > 0 ? View.FOCUS_DOWN : View.FOCUS_UP);
+                View next = FocusFinder.getInstance().findNextFocus(
+                        (ViewGroup) getWindow().getDecorView(), f, dir);
+                if (next != null) { next.requestFocus(); return true; }
+            }
+            return true;
+        }
+        return super.dispatchGenericMotionEvent(e);
+    }
+
+    @Override public void onBackPressed() {
+        if (!currentView.equals("home")) showHome();
+        else super.onBackPressed();
+    }
+}

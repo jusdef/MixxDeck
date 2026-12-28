@@ -1,0 +1,68 @@
+package com.mixxdeck.app;
+
+import java.util.*;
+
+/** System definitions: folder aliases (ES-DE style), extensions, libretro cores, standalone emulators. */
+public class Systems {
+    public static class Sys {
+        public final String id, name;
+        public final String[] aliases, exts, cores, standalone; // standalone: "Label|package"
+        public final String note;
+        Sys(String id, String name, String aliases, String exts, String cores, String standalone, String note) {
+            this.id = id; this.name = name;
+            this.aliases = aliases.split(",");
+            this.exts = exts.split(",");
+            this.cores = cores.isEmpty() ? new String[0] : cores.split(",");
+            this.standalone = standalone.isEmpty() ? new String[0] : standalone.split(";");
+            this.note = note;
+        }
+    }
+
+    public static final List<Sys> ALL = new ArrayList<>();
+    public static final Map<String, Sys> BY_ALIAS = new HashMap<>();
+    public static final Map<String, Sys> BY_ID = new HashMap<>();
+
+    private static void add(Sys s) {
+        ALL.add(s); BY_ID.put(s.id, s);
+        for (String a : s.aliases) BY_ALIAS.put(a.trim().toLowerCase(Locale.US), s);
+    }
+
+    static {
+        add(new Sys("nes","NES","nes,famicom,fc","nes,zip,7z","fceumm,mesen,nestopia,quicknes","",""));
+        add(new Sys("snes","Super Nintendo","snes,sfc,superfamicom","sfc,smc,zip,7z","snes9x,bsnes,bsnes_hd_beta,snes9x2010","",""));
+        add(new Sys("gb","Game Boy","gb,gameboy","gb,zip,7z","gambatte,sameboy,gearboy","",""));
+        add(new Sys("gbc","Game Boy Color","gbc,gameboycolor","gbc,gb,zip,7z","gambatte,sameboy,gearboy","",""));
+        add(new Sys("gba","Game Boy Advance","gba,gameboyadvance","gba,zip,7z","mgba,gpsp,vba_next","",""));
+        add(new Sys("n64","Nintendo 64","n64,nintendo64","n64,z64,v64,zip,7z","mupen64plus_next,parallel_n64","Mupen64Plus FZ|org.mupen64plusae.v3.fzurita",""));
+        add(new Sys("gc","GameCube","gc,gamecube,ngc","iso,gcm,rvz,ciso,wbfs,zip","dolphin","Dolphin|org.dolphinemu.dolphinemu","Standalone Dolphin strongly preferred over the libretro core."));
+        add(new Sys("wii","Wii","wii","iso,wbfs,rvz,ciso","dolphin","Dolphin|org.dolphinemu.dolphinemu","Standalone Dolphin strongly preferred over the libretro core."));
+        add(new Sys("nds","Nintendo DS","nds,ds,nintendods","nds,zip,7z","melonds,desmume,desmume2015","melonDS|me.magnum.melonds;melonDS Nightly|me.magnum.melonds.nightly;DraStic|com.dsemu.drastic",""));
+        add(new Sys("3ds","Nintendo 3DS","3ds,n3ds","3ds,cia,cci,cxi,zip,7z","citra,citra2018","Azahar|org.azahar_emu.azahar;Citra|org.citra.citra_emu","Standalone Azahar/Citra preferred. Games must be decrypted dumps from your own console."));
+        add(new Sys("genesis","Genesis / Mega Drive","genesis,megadrive,md,smd","md,bin,gen,smd,zip,7z","genesis_plus_gx,picodrive,blastem","",""));
+        add(new Sys("segacd","Sega CD","segacd,megacd","cue,chd,iso,bin","genesis_plus_gx,picodrive","","BIOS from your own console required by the core."));
+        add(new Sys("saturn","Sega Saturn","saturn,segasaturn","cue,chd,iso,bin,mdf","beetle_saturn,kronos,yabause","","BIOS from your own console required by the core."));
+        add(new Sys("dreamcast","Dreamcast","dreamcast,dc","chd,gdi,cdi,cue,iso","flycast","Flycast|io.recompiled.flycast",""));
+        add(new Sys("psx","PlayStation","psx,ps1,playstation","cue,chd,iso,bin,pbp,m3u,img","pcsx_rearmed,beetle_psx,beetle_psx_hw,swanstation","DuckStation|com.duckstation.duckstation","BIOS from your own console recommended."));
+        add(new Sys("ps2","PlayStation 2","ps2,playstation2","iso,chd,cso,bin,mdf","play,pcsx2","NetherSX2 / AetherSX2|xyz.aethersx2.android","Standalone NetherSX2/AetherSX2 strongly preferred. BIOS from your own PS2 required."));
+        add(new Sys("psp","PSP","psp,playstationportable","iso,cso,pbp,chd","ppsspp","PPSSPP|org.ppsspp.ppsspp;PPSSPP Gold|org.ppsspp.ppssppgold","Standalone PPSSPP preferred; the libretro core works if installed."));
+        add(new Sys("arcade","Arcade","arcade,mame,fbneo,fba,cps1,cps2,cps3,neogeo","zip,7z","fbneo,mame,mame2003_plus,mame2010","","ROM sets must match the core's expected set version."));
+        add(new Sys("tg16","TurboGrafx-16 / PC Engine","tg16,pcengine,pce","pce,cue,chd,iso,zip","mednafen_pce,mednafen_pce_fast,beetle_pce","",""));
+        add(new Sys("atari2600","Atari 2600","atari2600,a2600,2600","a26,bin,zip","stella,stella2014","",""));
+        add(new Sys("atari7800","Atari 7800","atari7800,a7800,7800","a78,bin,zip","prosystem","",""));
+        add(new Sys("sms","Master System","mastersystem,sms,markiii","sms,bin,zip,7z","genesis_plus_gx,picodrive,smsplus","",""));
+        add(new Sys("gamegear","Game Gear","gamegear,gg","gg,bin,zip,7z","genesis_plus_gx,gearsystem,smsplus","",""));
+        add(new Sys("wonderswan","WonderSwan","wonderswan,ws,wsc","ws,wsc,zip","mednafen_wswan,beetle_wswan","",""));
+        add(new Sys("ngp","Neo Geo Pocket","ngp,ngpc,neogeopocket","ngp,ngc,zip","mednafen_ngp,beetle_ngp","",""));
+        add(new Sys("vb","Virtual Boy","virtualboy,vb","vb,zip","mednafen_vb,beetle_vb","",""));
+        add(new Sys("dos","DOS","dos,pc","zip,conf,exe,bat,iso","dosbox_pure,dosbox_core","",""));
+        add(new Sys("amiga","Amiga","amiga","adf,ipf,hdf,lha,zip,uae","puae,puae2021","","Kickstart ROMs from your own Amiga required by the core."));
+        add(new Sys("c64","Commodore 64","c64,commodore64","d64,t64,prg,crt,zip","vice_x64,vice_x64sc","",""));
+    }
+
+    /** RetroArch variants in preference order. */
+    public static final String[][] RETROARCH_VARIANTS = {
+        {"com.retroarch.aarch64", "RetroArch (64-bit)"},
+        {"com.retroarch", "RetroArch"},
+        {"com.retroarch.ra32", "RetroArch (32-bit)"},
+    };
+}

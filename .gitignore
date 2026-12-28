@@ -1,0 +1,23 @@
+# Signing keys / credentials — NEVER commit
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+keystore.properties
+local.properties
+
+# Build output
+build/
+*.apk
+!releases/*.apk
+*.aab
+*.dex
+*.class
+
+# Local toolchains
+tools/jdk*/
+tools/android-sdk/
+
+# Generated media sidecars
+icon-options/*.json
