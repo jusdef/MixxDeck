@@ -20,7 +20,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /**
- * MixxDeck 0.1.6 — an original retro frontend for Android handhelds.
+ * MixxDeck 0.1.7 — an original retro frontend for Android handhelds.
  * Launcher icon: puzzle M on vinyl (7B). Splash: groove M (9B).
  * Library scanning via SAF, RetroArch-first launching, standalone fallback.
  * No ROMs, BIOS, emulators or cores are bundled.
@@ -140,13 +140,96 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Geometric focus move: nearest focusable center in the given direction. */
+    long lastMoveTime = 0;
+    int lastMoveDir = 0;
+
+    boolean isFocusableTarget(View v) {
+        return v.getVisibility() == View.VISIBLE && v.isFocusable()
+                && (v.isClickable() || v instanceof EditText);
+    }
+
+    void focusView(View v) {
+        v.requestFocus();
+        v.requestRectangleOnScreen(new Rect(0, 0, v.getWidth(), v.getHeight()), false);
+    }
+
+    /**
+     * Structural focus movement. Tiles live in horizontal row layouts inside
+     * a vertical content column, so navigation follows the grid exactly:
+     * left/right = sibling in the row, up/down = same column in the next row.
+     * (Pure geometric nearest-center wandered between nav bar, chips and
+     * tiles, and a D-pad that reports both a keycode and a hat axis moved
+     * twice per press \u2014 the 0.1.5/0.1.6 navigation bug.)
+     */
     boolean moveFocus(int dir) {
+        long now = System.currentTimeMillis();
+        if (dir == lastMoveDir && now - lastMoveTime < 140) return true; // dedupe key+hat
+        lastMoveDir = dir; lastMoveTime = now;
+
+        View cur = getCurrentFocus();
+        if (cur == null || !cur.isAttachedToWindow()) { focusFirst(); return true; }
+        boolean horiz = dir == View.FOCUS_LEFT || dir == View.FOCUS_RIGHT;
+        int step = (dir == View.FOCUS_RIGHT || dir == View.FOCUS_DOWN) ? 1 : -1;
+
+        ViewParent parent = cur.getParent();
+        if (parent instanceof LinearLayout) {
+            LinearLayout row = (LinearLayout) parent;
+            int idx = row.indexOfChild(cur);
+            if (horiz && row.getOrientation() == LinearLayout.HORIZONTAL) {
+                for (int i = idx + step; i >= 0 && i < row.getChildCount(); i += step) {
+                    View v = row.getChildAt(i);
+                    if (isFocusableTarget(v)) { focusView(v); return true; }
+                }
+                return true; // edge of row: stay (no wrap, no jump to nav)
+            }
+            if (!horiz && row.getOrientation() == LinearLayout.HORIZONTAL
+                    && row.getParent() instanceof LinearLayout) {
+                LinearLayout col = (LinearLayout) row.getParent();
+                int rowIdx = col.indexOfChild(row);
+                for (int r = rowIdx + step; r >= 0 && r < col.getChildCount(); r += step) {
+                    View rowView = col.getChildAt(r);
+                    if (rowView instanceof LinearLayout
+                            && ((LinearLayout) rowView).getOrientation() == LinearLayout.HORIZONTAL) {
+                        LinearLayout target = (LinearLayout) rowView;
+                        View best = null; int bestDist = Integer.MAX_VALUE;
+                        for (int i = 0; i < target.getChildCount(); i++) {
+                            View v = target.getChildAt(i);
+                            if (!isFocusableTarget(v)) continue;
+                            int d = Math.abs(i - idx);
+                            if (d < bestDist) { bestDist = d; best = v; }
+                        }
+                        if (best != null) { focusView(best); return true; }
+                    } else if (isFocusableTarget(rowView)) {
+                        focusView(rowView); return true;
+                    }
+                }
+                // Above the first content row sits the nav bar / chips:
+                // fall through to geometric for that hop only.
+            }
+            if (!horiz && row.getOrientation() == LinearLayout.VERTICAL) {
+                for (int i = idx + step; i >= 0 && i < row.getChildCount(); i += step) {
+                    View v = row.getChildAt(i);
+                    if (isFocusableTarget(v)) { focusView(v); return true; }
+                    if (v instanceof LinearLayout
+                            && ((LinearLayout) v).getOrientation() == LinearLayout.HORIZONTAL) {
+                        LinearLayout target = (LinearLayout) v;
+                        for (int j = 0; j < target.getChildCount(); j++) {
+                            View c = target.getChildAt(j);
+                            if (isFocusableTarget(c)) { focusView(c); return true; }
+                        }
+                    }
+                }
+                return true;
+            }
+        }
+        return moveFocusGeometric(dir, cur);
+    }
+
+    /** Fallback for hops between regions (nav bar <-> content). Strict cone. */
+    boolean moveFocusGeometric(int dir, View cur) {
         List<View> all = new ArrayList<>();
         collectFocusables((ViewGroup) getWindow().getDecorView(), all);
         if (all.isEmpty()) return false;
-        View cur = getCurrentFocus();
-        if (cur == null || !all.contains(cur)) { focusFirst(); return true; }
         int[] cl = new int[2]; cur.getLocationOnScreen(cl);
         int cx = cl[0] + cur.getWidth() / 2, cy = cl[1] + cur.getHeight() / 2;
         View best = null; long bestScore = Long.MAX_VALUE;
@@ -160,12 +243,11 @@ public class MainActivity extends Activity {
             else if (dir == View.FOCUS_RIGHT) { if (dx <= 4) continue;  primary = dx;  perp = Math.abs(dy); }
             else if (dir == View.FOCUS_UP)    { if (dy >= -4) continue; primary = -dy; perp = Math.abs(dx); }
             else                              { if (dy <= 4) continue;  primary = dy;  perp = Math.abs(dx); }
+            if (perp > primary) continue; // stay inside a 45-degree cone
             long score = primary * 4 + perp * 3;
             if (score < bestScore) { bestScore = score; best = v; }
         }
-        if (best == null) return true;
-        best.requestFocus();
-        best.requestRectangleOnScreen(new Rect(0, 0, best.getWidth(), best.getHeight()), false);
+        if (best != null) focusView(best);
         return true;
     }
 

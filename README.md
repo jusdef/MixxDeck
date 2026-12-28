@@ -118,6 +118,12 @@ the previous version.
   https://raw.githubusercontent.com/jusdef/MixxDeck/main/update-manifest.json
   (still editable in Settings > Updates if hosting ever moves).
 
+## 0.1.7 (Dec 28, 2026) — grid-exact controller navigation
+- Focus movement is structural now: left/right = sibling tile in the row,
+  up/down = same column in the next row; geometric fallback (45° cone)
+  only for nav-bar/content hops. Duplicate keycode+hat events from one
+  D-pad press are deduped, so one press = one step.
+
 ## 0.1.6 (Dec 28, 2026) — multiple ROM folders
 - Import from more than one folder: Settings > ROM folders > Add another
   folder, or Home > Add folder. Internal storage, SD card, and single

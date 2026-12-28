@@ -1,6 +1,6 @@
 {
-  "versionCode": 7,
-  "versionName": "0.1.6",
-  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.6.apk",
-  "notes": "0.1.6: import games from more than one folder. Settings > ROM folders > Add another folder (or the Add folder button on Home) merges internal storage, SD card, and single system folders like 3ds into one library, with duplicates removed. Includes the 0.1.5 controller navigation, direct launch, and per-system emulator choice."
+  "versionCode": 8,
+  "versionName": "0.1.7",
+  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.7.apk",
+  "notes": "0.1.7: D-pad and joystick navigation rebuilt to follow the tile grid exactly - left/right moves within the row, up/down moves to the same column in the next row, one step per press. Includes multi-folder import (0.1.6), direct launch and per-system emulator choice (0.1.5)."
 }
