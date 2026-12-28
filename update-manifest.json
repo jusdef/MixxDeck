@@ -1,6 +1,6 @@
 {
-  "versionCode": 9,
-  "versionName": "0.1.8",
-  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.8.apk",
-  "notes": "0.1.8: companion panel for dual-screen handhelds (Pocket Duo, RG DS Plus) - bottom screen shows the focused game/system with big Play, Favorite, Emulator and Search buttons, plus favorites/recents quick launch. Plus metadata scraping: Settings > Metadata & box art downloads missing cover art from the libretro thumbnails archive."
+  "versionCode": 10,
+  "versionName": "0.1.9",
+  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.9.apk",
+  "notes": "0.1.9: PPSSPP Duo added as a PSP emulator option (Settings > Emulator per system > PSP). If PPSSPP Duo is installed it becomes the PSP default for its dual-screen features; switch back to PPSSPP, PPSSPP Gold, RetroArch, Auto or Ask any time."
 }

@@ -44,7 +44,7 @@ public class Systems {
         add(new Sys("dreamcast","Dreamcast","dreamcast,dc","chd,gdi,cdi,cue,iso","flycast","Flycast|io.recompiled.flycast",""));
         add(new Sys("psx","PlayStation","psx,ps1,playstation","cue,chd,iso,bin,pbp,m3u,img","pcsx_rearmed,beetle_psx,beetle_psx_hw,swanstation","DuckStation|com.duckstation.duckstation","BIOS from your own console recommended."));
         add(new Sys("ps2","PlayStation 2","ps2,playstation2","iso,chd,cso,bin,mdf","play,pcsx2","NetherSX2 / AetherSX2|xyz.aethersx2.android","Standalone NetherSX2/AetherSX2 strongly preferred. BIOS from your own PS2 required."));
-        add(new Sys("psp","PSP","psp,playstationportable","iso,cso,pbp,chd","ppsspp","PPSSPP|org.ppsspp.ppsspp;PPSSPP Gold|org.ppsspp.ppssppgold","Standalone PPSSPP preferred; the libretro core works if installed."));
+        add(new Sys("psp","PSP","psp,playstationportable","iso,cso,pbp,chd","ppsspp","PPSSPP Duo|org.ppsspp.ppssppduo;PPSSPP|org.ppsspp.ppsspp;PPSSPP Gold|org.ppsspp.ppssppgold","PPSSPP Duo (dual-screen) or standalone PPSSPP preferred; the libretro core works if installed."));
         add(new Sys("arcade","Arcade","arcade,mame,fbneo,fba,cps1,cps2,cps3,neogeo","zip,7z","fbneo,mame,mame2003_plus,mame2010","","ROM sets must match the core's expected set version."));
         add(new Sys("tg16","TurboGrafx-16 / PC Engine","tg16,pcengine,pce","pce,cue,chd,iso,zip","mednafen_pce,mednafen_pce_fast,beetle_pce","",""));
         add(new Sys("atari2600","Atari 2600","atari2600,a2600,2600","a26,bin,zip","stella,stella2014","",""));

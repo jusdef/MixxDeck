@@ -118,6 +118,10 @@ the previous version.
   https://raw.githubusercontent.com/jusdef/MixxDeck/main/update-manifest.json
   (still editable in Settings > Updates if hosting ever moves).
 
+## 0.1.9 (Dec 28, 2026) — PPSSPP Duo option
+- PSP standalone choices now include PPSSPP Duo (`org.ppsspp.ppssppduo`,
+  dual-screen fork); when installed it is the Auto default for PSP.
+
 ## 0.1.8 (Dec 28, 2026) — companion panel + box-art scraping
 - Dual-screen companion panel (Presentation API, auto-detected second
   display): focused game/system details, Play/Favorite/Emulator/Search
