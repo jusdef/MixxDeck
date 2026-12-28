@@ -20,7 +20,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /**
- * MixxDeck 0.1.5 — an original retro frontend for Android handhelds.
+ * MixxDeck 0.1.6 — an original retro frontend for Android handhelds.
  * Launcher icon: puzzle M on vinyl (7B). Splash: groove M (9B).
  * Library scanning via SAF, RetroArch-first launching, standalone fallback.
  * No ROMs, BIOS, emulators or cores are bundled.
@@ -42,7 +42,7 @@ public class MainActivity extends Activity {
 
     SharedPreferences prefs;
     int accent, cols;
-    Uri rootUri;
+    final List<Uri> rootUris = new ArrayList<>();
     final List<Game> games = new ArrayList<>();
     final Map<String, List<Game>> bySystem = new LinkedHashMap<>();
     Set<String> favorites = new HashSet<>();
@@ -75,14 +75,16 @@ public class MainActivity extends Activity {
         favorites = new HashSet<>(prefs.getStringSet("favorites", new HashSet<>()));
         String r = prefs.getString("recents", "");
         if (!r.isEmpty()) recents = new ArrayList<>(Arrays.asList(r.split("\n")));
-        String root = prefs.getString("rootUri", null);
-        if (root != null) rootUri = Uri.parse(root);
+        String roots = prefs.getString("rootUris", null);
+        if (roots == null) roots = prefs.getString("rootUri", null); // migrate 0.1.5
+        if (roots != null) for (String one : roots.split("\n"))
+            if (!one.trim().isEmpty()) rootUris.add(Uri.parse(one.trim()));
         updateVersionCode = prefs.getInt("updateVersionCode", 0);
         updateVersionName = prefs.getString("updateVersionName", "");
         updateApkUrl = prefs.getString("updateApkUrl", "");
         updateNotes = prefs.getString("updateNotes", "");
         buildShell();
-        if (rootUri != null) scan(); else showHome();
+        if (!rootUris.isEmpty()) scan(); else showHome();
         if (b == null) showSplash();
         maybeAutoCheckForUpdates();
     }
@@ -280,7 +282,7 @@ public class MainActivity extends Activity {
     void updateStatus() {
         String ra = retroArchPackage();
         String raTxt = ra == null ? "RetroArch: not installed" : "RetroArch: ready (" + ra + ")";
-        String lib = rootUri == null ? "No ROM folder selected" : games.size() + " games • " + bySystem.size() + " systems";
+        String lib = rootUris.isEmpty() ? "No ROM folder selected" : games.size() + " games • " + bySystem.size() + " systems • " + rootUris.size() + (rootUris.size() == 1 ? " folder" : " folders");
         statusLine.setText(lib + "   •   " + raTxt);
     }
 
@@ -289,10 +291,11 @@ public class MainActivity extends Activity {
         currentView = "home";
         content.removeAllViews();
         addUpdateBanner();
-        if (rootUri == null) {
+        if (rootUris.isEmpty()) {
             content.addView(tv("Welcome to MixxDeck", 24, TEXT, true));
-            content.addView(tv("\nPick the folder that holds your ROMs. MixxDeck reads ES-DE style system folders " +
-                "(nes, snes, gba, psx, psp, nds, arcade…) and never changes your files.\n", 15, MUTED, false));
+            content.addView(tv("\nPick a folder that holds your ROMs. MixxDeck reads ES-DE style system folders " +
+                "(nes, snes, gba, psx, psp, nds, arcade…) and never changes your files. " +
+                "You can add more folders later in Settings — internal storage and SD card libraries merge into one shelf.\n", 15, MUTED, false));
             Button pick = bigBtn("Choose ROM folder");
             pick.setOnClickListener(v -> pickFolder());
             content.addView(pick);
@@ -315,7 +318,9 @@ public class MainActivity extends Activity {
         rec.setOnClickListener(v -> showGames("Recently Played", filterRecents()));
         Button all = bigBtn("All games (" + games.size() + ")");
         all.setOnClickListener(v -> showGames("All Games", games));
-        row.addView(fav); row.addView(rec); row.addView(all);
+        Button addFolder = bigBtn("＋ Add folder");
+        addFolder.setOnClickListener(v -> pickFolder());
+        row.addView(fav); row.addView(rec); row.addView(all); row.addView(addFolder);
         chipScroll.addView(row);
         content.addView(chipScroll);
         if (!updateAvailable()) firstFocus = fav;
@@ -551,12 +556,16 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req == REQ_FOLDER && res == RESULT_OK && data != null && data.getData() != null) {
-            rootUri = data.getData();
+            Uri picked = data.getData();
             try {
-                getContentResolver().takePersistableUriPermission(rootUri,
+                getContentResolver().takePersistableUriPermission(picked,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (Exception ignored) {}
-            prefs.edit().putString("rootUri", rootUri.toString()).apply();
+            if (!rootUris.contains(picked)) {
+                rootUris.add(picked);
+                saveRoots();
+                toast("Folder added (" + rootUris.size() + " total) — rescanning…");
+            } else toast("That folder is already in MixxDeck");
             scan();
         }
     }
@@ -580,16 +589,50 @@ public class MainActivity extends Activity {
         return out;
     }
 
+    void saveRoots() {
+        List<String> strs = new ArrayList<>();
+        for (Uri u : rootUris) strs.add(u.toString());
+        prefs.edit().putString("rootUris", TextUtils.join("\n", strs))
+                .putString("rootUri", strs.isEmpty() ? "" : strs.get(0)).apply();
+    }
+
+    String folderLabel(Uri tree) {
+        try {
+            String docId = DocumentsContract.getTreeDocumentId(tree);
+            return docId.replace(':', '/');
+        } catch (Exception e) { return Uri.decode(tree.toString()); }
+    }
+
     void scan() {
         statusLine.setText("Scanning library…");
         io.execute(() -> {
             List<Game> found = new ArrayList<>();
-            try {
-                String rootId = DocumentsContract.getTreeDocumentId(rootUri);
-                scanLevel(rootUri, rootId, 0, found);
-            } catch (Exception ignored) {}
+            for (Uri root : new ArrayList<>(rootUris)) {
+                try {
+                    String rootId = DocumentsContract.getTreeDocumentId(root);
+                    // Picked folder may itself be a system folder (e.g. .../3ds
+                    // on internal storage): scan it directly, plus children.
+                    String leaf = rootId.substring(rootId.lastIndexOf('/') + 1)
+                            .substring(rootId.substring(rootId.lastIndexOf('/') + 1).lastIndexOf(':') + 1);
+                    Systems.Sys self = Systems.BY_ALIAS.get(leaf.toLowerCase(Locale.US));
+                    if (self != null) {
+                        Doc d = new Doc(); d.id = rootId; d.name = leaf;
+                        d.mime = DocumentsContract.Document.MIME_TYPE_DIR;
+                        scanSystem(root, d, self, found);
+                    }
+                    scanLevel(root, rootId, 0, found);
+                } catch (Exception ignored) {}
+            }
+            // Overlapping folders: drop exact duplicates (same system + file).
+            Set<String> seen = new HashSet<>();
+            List<Game> deduped = new ArrayList<>();
+            for (Game g : found) {
+                String k = g.systemId + "|" + g.fileName.toLowerCase(Locale.US);
+                if (seen.add(k)) deduped.add(g);
+            }
+            final List<Game> result = deduped;
             runOnUiThread(() -> {
-                games.clear(); games.addAll(found);
+                games.clear(); games.addAll(result);
                 bySystem.clear();
                 for (Game g : games) bySystem.computeIfAbsent(g.systemId, k -> new ArrayList<>()).add(g);
                 updateStatus();
@@ -974,13 +1017,31 @@ public class MainActivity extends Activity {
         content.removeAllViews();
         content.addView(tv("Settings", 24, TEXT, true));
 
-        content.addView(tv("\nROM folder", 17, TEXT, true));
-        content.addView(tv(rootUri == null ? "Not selected" : Uri.decode(rootUri.toString()), 13, MUTED, false));
-        Button pick = bigBtn("Choose ROM folder");
+        content.addView(tv("\nROM folders", 17, TEXT, true));
+        content.addView(tv("Add as many as you like — internal storage, SD card, a single system " +
+            "folder like 3ds. All of them merge into one library.", 13, MUTED, false));
+        if (rootUris.isEmpty()) content.addView(tv("None selected yet", 13, MUTED, false));
+        for (final Uri root : new ArrayList<>(rootUris)) {
+            content.addView(tv("• " + folderLabel(root), 13, TEXT, false));
+            Button remove = bigBtn("Remove this folder");
+            remove.setOnClickListener(v -> {
+                rootUris.remove(root);
+                try {
+                    getContentResolver().releasePersistableUriPermission(root,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (Exception ignored) {}
+                saveRoots();
+                toast("Folder removed — rescanning…");
+                if (rootUris.isEmpty()) { games.clear(); bySystem.clear(); updateStatus(); showSettings(); }
+                else scan();
+            });
+            content.addView(remove);
+        }
+        Button pick = bigBtn(rootUris.isEmpty() ? "Choose ROM folder" : "＋ Add another folder");
         pick.setOnClickListener(v -> pickFolder());
         content.addView(pick);
         Button rescan = bigBtn("Rescan library");
-        rescan.setOnClickListener(v -> { if (rootUri != null) scan(); else toast("Pick a folder first"); });
+        rescan.setOnClickListener(v -> { if (!rootUris.isEmpty()) scan(); else toast("Pick a folder first"); });
         content.addView(rescan);
 
         content.addView(tv("\nAccent color", 17, TEXT, true));

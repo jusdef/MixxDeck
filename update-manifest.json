@@ -1,6 +1,6 @@
 {
-  "versionCode": 6,
-  "versionName": "0.1.5",
-  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.5.apk",
-  "notes": "0.1.5: D-pad and joystick navigation fixed; tapping a game now launches it directly with the chosen emulator; new Settings > Emulator per system lets you pick RetroArch or a standalone emulator for each console/handheld (MixxDeck default or your choice)."
+  "versionCode": 7,
+  "versionName": "0.1.6",
+  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.6.apk",
+  "notes": "0.1.6: import games from more than one folder. Settings > ROM folders > Add another folder (or the Add folder button on Home) merges internal storage, SD card, and single system folders like 3ds into one library, with duplicates removed. Includes the 0.1.5 controller navigation, direct launch, and per-system emulator choice."
 }

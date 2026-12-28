@@ -118,6 +118,13 @@ the previous version.
   https://raw.githubusercontent.com/jusdef/MixxDeck/main/update-manifest.json
   (still editable in Settings > Updates if hosting ever moves).
 
+## 0.1.6 (Dec 28, 2026) — multiple ROM folders
+- Import from more than one folder: Settings > ROM folders > Add another
+  folder, or Home > Add folder. Internal storage, SD card, and single
+  system folders (e.g. a lone `3ds` folder) merge into one library;
+  duplicates (same system + filename) are dropped. Folders can be removed
+  individually in Settings. Existing single-folder setups migrate as-is.
+
 ## 0.1.5 (Dec 28, 2026) — controller nav, direct launch, emulator choice
 - D-pad / joystick / hat navigation rewritten: geometric focus movement,
   focusable-in-touch-mode tiles, reliable initial focus on every screen.
