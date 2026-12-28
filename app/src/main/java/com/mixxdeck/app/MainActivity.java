@@ -11,6 +11,7 @@ import android.os.*;
 import android.provider.DocumentsContract;
 import android.text.*;
 import android.view.*;
+import android.hardware.display.DisplayManager;
 import android.widget.*;
 import android.app.DownloadManager;
 import java.io.*;
@@ -20,7 +21,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /**
- * MixxDeck 0.1.7 — an original retro frontend for Android handhelds.
+ * MixxDeck 0.1.8 — an original retro frontend for Android handhelds.
  * Launcher icon: puzzle M on vinyl (7B). Splash: groove M (9B).
  * Library scanning via SAF, RetroArch-first launching, standalone fallback.
  * No ROMs, BIOS, emulators or cores are bundled.
@@ -60,6 +61,10 @@ public class MainActivity extends Activity {
     String updateVersionName = "", updateApkUrl = "", updateNotes = "";
     long pendingDownloadId = -1;
     BroadcastReceiver downloadReceiver;
+    CompanionPanel companion;
+    Game companionGame;
+    Systems.Sys companionSys;
+    boolean scraping = false;
 
     static class Game {
         String title, fileName, systemId;
@@ -85,8 +90,19 @@ public class MainActivity extends Activity {
         updateNotes = prefs.getString("updateNotes", "");
         buildShell();
         if (!rootUris.isEmpty()) scan(); else showHome();
+        showCompanion();
         if (b == null) showSplash();
         maybeAutoCheckForUpdates();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        showCompanion();
+    }
+    @Override protected void onPause() {
+        // Free the second screen for the emulator we're launching into.
+        dismissCompanion();
+        super.onPause();
     }
 
     // ---------- splash (groove M artwork, ~1.2s, tap/key to skip) ----------
@@ -433,6 +449,7 @@ public class MainActivity extends Activity {
             tile.addView(name);
             tile.addView(tv(bySystem.get(sys.id).size() + " games", 13, MUTED, false));
             tile.addView(tv("\u25b6 " + emulatorLabel(sys), 12, accent, false));
+            tile.setTag(sys);
             tile.setOnClickListener(v -> showGames(sys.name, bySystem.get(sys.id)));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
             lp.setMargins(dp(5), dp(5), dp(5), dp(5));
@@ -462,8 +479,13 @@ public class MainActivity extends Activity {
         tile.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         tile.setOnFocusChangeListener((v, f) -> {
             v.setScaleX(f ? 1.03f : 1f); v.setScaleY(f ? 1.03f : 1f);
-            if (f) v.requestRectangleOnScreen(
-                new Rect(0, 0, v.getWidth(), v.getHeight()), false);
+            if (f) {
+                v.requestRectangleOnScreen(
+                    new Rect(0, 0, v.getWidth(), v.getHeight()), false);
+                Object tag = v.getTag();
+                if (tag instanceof Game) { companionGame = (Game) tag; companionSys = null; refreshCompanion(); }
+                else if (tag instanceof Systems.Sys) { companionSys = (Systems.Sys) tag; companionGame = null; refreshCompanion(); }
+            }
         });
         return tile;
     }
@@ -711,6 +733,10 @@ public class MainActivity extends Activity {
             for (Game g : found) {
                 String k = g.systemId + "|" + g.fileName.toLowerCase(Locale.US);
                 if (seen.add(k)) deduped.add(g);
+            }
+            for (Game g : deduped) if (g.artUri == null) {
+                File scraped = scrapedArtFile(g);
+                if (scraped.exists()) g.artUri = Uri.fromFile(scraped);
             }
             final List<Game> result = deduped;
             runOnUiThread(() -> {
@@ -1093,6 +1119,297 @@ public class MainActivity extends Activity {
         }
     }
 
+
+    // ---------- companion panel (second display) ----------
+    class CompanionPanel extends Presentation {
+        LinearLayout root;
+        CompanionPanel(Context ctx, Display display) {
+            super(ctx, display);
+            root = new LinearLayout(ctx);
+            root.setOrientation(LinearLayout.VERTICAL);
+            root.setBackgroundColor(BG);
+            root.setPadding(dp(18), dp(14), dp(18), dp(14));
+            setContentView(root);
+        }
+    }
+
+    Display secondDisplay() {
+        try {
+            DisplayManager dm = (DisplayManager) getSystemService(DISPLAY_SERVICE);
+            Display[] pres = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
+            for (Display d : pres)
+                if (d.getDisplayId() != Display.DEFAULT_DISPLAY) return d;
+            for (Display d : dm.getDisplays())
+                if (d.getDisplayId() != Display.DEFAULT_DISPLAY
+                        && d.getState() == Display.STATE_ON) return d;
+        } catch (Exception ignored) {}
+        return null;
+    }
+    boolean hasSecondDisplay() { return secondDisplay() != null; }
+
+    void showCompanion() {
+        if (!prefs.getBoolean("companion", true)) return;
+        if (companion != null && companion.isShowing()) { refreshCompanion(); return; }
+        Display d = secondDisplay();
+        if (d == null) return;
+        try {
+            companion = new CompanionPanel(this, d);
+            companion.show();
+            refreshCompanion();
+        } catch (Exception e) { companion = null; }
+    }
+    void dismissCompanion() {
+        if (companion != null) {
+            try { companion.dismiss(); } catch (Exception ignored) {}
+            companion = null;
+        }
+    }
+
+    Button panelBtn(Context ctx, String label, View.OnClickListener l) {
+        Button b = new Button(ctx);
+        b.setText(label); b.setTextColor(TEXT); b.setTextSize(17); b.setAllCaps(false);
+        b.setBackground(stateBg(PANEL2));
+        b.setPadding(dp(18), dp(14), dp(18), dp(14));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+        lp.setMargins(dp(5), dp(5), dp(5), dp(5));
+        b.setLayoutParams(lp);
+        b.setOnClickListener(l);
+        return b;
+    }
+    TextView panelTv(Context ctx, String s, float size, int color, boolean bold) {
+        TextView t = new TextView(ctx);
+        t.setText(s); t.setTextSize(size); t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    void refreshCompanion() {
+        if (companion == null || !companion.isShowing()) return;
+        final Context ctx = companion.getContext();
+        LinearLayout root = companion.root;
+        root.removeAllViews();
+        LinearLayout head = new LinearLayout(ctx);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.addView(panelTv(ctx, "Mixx", 22, accent, true));
+        head.addView(panelTv(ctx, "Deck companion", 22, TEXT, true));
+        head.addView(panelTv(ctx, "   " + games.size() + " games \u2022 " + bySystem.size() + " systems", 14, MUTED, false));
+        root.addView(head);
+        View stripe = new View(ctx);
+        stripe.setBackgroundColor(RED);
+        root.addView(stripe, new LinearLayout.LayoutParams(-1, dp(3)));
+
+        if (companionGame != null) {
+            final Game g = companionGame;
+            final Systems.Sys sys = Systems.BY_ID.get(g.systemId);
+            LinearLayout mid = new LinearLayout(ctx);
+            mid.setOrientation(LinearLayout.HORIZONTAL);
+            mid.setPadding(0, dp(12), 0, dp(6));
+            ImageView iv = new ImageView(ctx);
+            iv.setLayoutParams(new LinearLayout.LayoutParams(dp(220), dp(220)));
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            iv.setBackground(round(PANEL2, dp(10)));
+            if (g.artUri != null) loadArt(g.artUri, iv); else iv.setImageDrawable(placeholder(g));
+            mid.addView(iv);
+            LinearLayout info = new LinearLayout(ctx);
+            info.setOrientation(LinearLayout.VERTICAL);
+            info.setPadding(dp(16), 0, 0, 0);
+            info.addView(panelTv(ctx, g.title, 28, TEXT, true));
+            info.addView(panelTv(ctx, sys.name, 17, MUTED, false));
+            info.addView(panelTv(ctx, "\u25b6 Opens with: " + emulatorLabel(sys), 16, accent, false));
+            info.addView(panelTv(ctx, favorites.contains(g.key()) ? "\u2605 In favorites" : "Not a favorite yet", 15, MUTED, false));
+            if (!sys.note.isEmpty()) info.addView(panelTv(ctx, sys.note, 13, MUTED, false));
+            mid.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+            root.addView(mid);
+            LinearLayout btns = new LinearLayout(ctx);
+            btns.setOrientation(LinearLayout.HORIZONTAL);
+            btns.addView(panelBtn(ctx, "\u25b6 Play", v -> launchGame(g)));
+            btns.addView(panelBtn(ctx, favorites.contains(g.key()) ? "\u2605 Unfavorite" : "\u2605 Favorite", v -> {
+                if (favorites.contains(g.key())) favorites.remove(g.key()); else favorites.add(g.key());
+                prefs.edit().putStringSet("favorites", favorites).apply();
+                refreshCompanion();
+            }));
+            btns.addView(panelBtn(ctx, "Emulator\u2026", v -> pickEmulator(sys, () -> refreshCompanion())));
+            btns.addView(panelBtn(ctx, "Search", v -> showSearch()));
+            root.addView(btns);
+            return;
+        }
+        if (companionSys != null) {
+            final Systems.Sys sys = companionSys;
+            LinearLayout mid = new LinearLayout(ctx);
+            mid.setOrientation(LinearLayout.HORIZONTAL);
+            mid.setPadding(0, dp(12), 0, dp(6));
+            ImageView iv = new ImageView(ctx);
+            iv.setLayoutParams(new LinearLayout.LayoutParams(dp(260), dp(180)));
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            iv.setBackground(round(PANEL2, dp(10)));
+            iv.setImageDrawable(new ConsoleArt(sys.id));
+            mid.addView(iv);
+            LinearLayout info = new LinearLayout(ctx);
+            info.setOrientation(LinearLayout.VERTICAL);
+            info.setPadding(dp(16), 0, 0, 0);
+            info.addView(panelTv(ctx, sys.name, 28, TEXT, true));
+            List<Game> list = bySystem.get(sys.id);
+            info.addView(panelTv(ctx, (list == null ? 0 : list.size()) + " games", 17, MUTED, false));
+            info.addView(panelTv(ctx, "\u25b6 Opens with: " + emulatorLabel(sys), 16, accent, false));
+            mid.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+            root.addView(mid);
+            LinearLayout btns = new LinearLayout(ctx);
+            btns.setOrientation(LinearLayout.HORIZONTAL);
+            btns.addView(panelBtn(ctx, "Browse " + sys.name, v -> {
+                List<Game> l = bySystem.get(sys.id);
+                if (l != null) showGames(sys.name, l);
+            }));
+            btns.addView(panelBtn(ctx, "Emulator\u2026", v -> pickEmulator(sys, () -> refreshCompanion())));
+            btns.addView(panelBtn(ctx, "Search", v -> showSearch()));
+            root.addView(btns);
+            return;
+        }
+        // Home mode: favorites + recents quick launch
+        ScrollView scroll = new ScrollView(ctx);
+        LinearLayout col = new LinearLayout(ctx);
+        col.setOrientation(LinearLayout.VERTICAL);
+        List<Game> favs = filterFavs();
+        col.addView(panelTv(ctx, "\n\u2605 Favorites", 19, TEXT, true));
+        if (favs.isEmpty()) col.addView(panelTv(ctx, "Long-press a game (or press X) to favorite it.", 14, MUTED, false));
+        for (int i = 0; i < Math.min(6, favs.size()); i++) {
+            final Game g = favs.get(i);
+            Button b = panelBtn(ctx, "\u25b6 " + g.title + "  \u2014  " + Systems.BY_ID.get(g.systemId).name,
+                    v -> launchGame(g));
+            b.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+            col.addView(b);
+        }
+        List<Game> recs = filterRecents();
+        col.addView(panelTv(ctx, "\n\u25f7 Recently played", 19, TEXT, true));
+        if (recs.isEmpty()) col.addView(panelTv(ctx, "Games you launch will show up here for one-tap resume.", 14, MUTED, false));
+        for (int i = 0; i < Math.min(6, recs.size()); i++) {
+            final Game g = recs.get(i);
+            Button b = panelBtn(ctx, "\u25b6 " + g.title + "  \u2014  " + Systems.BY_ID.get(g.systemId).name,
+                    v -> launchGame(g));
+            b.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+            col.addView(b);
+        }
+        scroll.addView(col);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    }
+
+    // ---------- metadata / box-art scraping ----------
+    static final Map<String, String> LIBRETRO_THUMB_SYSTEM = new HashMap<>();
+    static {
+        LIBRETRO_THUMB_SYSTEM.put("nes", "Nintendo - Nintendo Entertainment System");
+        LIBRETRO_THUMB_SYSTEM.put("snes", "Nintendo - Super Nintendo Entertainment System");
+        LIBRETRO_THUMB_SYSTEM.put("gb", "Nintendo - Game Boy");
+        LIBRETRO_THUMB_SYSTEM.put("gbc", "Nintendo - Game Boy Color");
+        LIBRETRO_THUMB_SYSTEM.put("gba", "Nintendo - Game Boy Advance");
+        LIBRETRO_THUMB_SYSTEM.put("n64", "Nintendo - Nintendo 64");
+        LIBRETRO_THUMB_SYSTEM.put("gc", "Nintendo - GameCube");
+        LIBRETRO_THUMB_SYSTEM.put("wii", "Nintendo - Wii");
+        LIBRETRO_THUMB_SYSTEM.put("nds", "Nintendo - Nintendo DS");
+        LIBRETRO_THUMB_SYSTEM.put("3ds", "Nintendo - Nintendo 3DS");
+        LIBRETRO_THUMB_SYSTEM.put("genesis", "Sega - Mega Drive - Genesis");
+        LIBRETRO_THUMB_SYSTEM.put("segacd", "Sega - Mega-CD - Sega CD");
+        LIBRETRO_THUMB_SYSTEM.put("saturn", "Sega - Saturn");
+        LIBRETRO_THUMB_SYSTEM.put("dreamcast", "Sega - Dreamcast");
+        LIBRETRO_THUMB_SYSTEM.put("psx", "Sony - PlayStation");
+        LIBRETRO_THUMB_SYSTEM.put("ps2", "Sony - PlayStation 2");
+        LIBRETRO_THUMB_SYSTEM.put("psp", "Sony - PlayStation Portable");
+        LIBRETRO_THUMB_SYSTEM.put("arcade", "MAME");
+        LIBRETRO_THUMB_SYSTEM.put("tg16", "NEC - PC Engine - TurboGrafx 16");
+        LIBRETRO_THUMB_SYSTEM.put("atari2600", "Atari - 2600");
+        LIBRETRO_THUMB_SYSTEM.put("atari7800", "Atari - 7800");
+        LIBRETRO_THUMB_SYSTEM.put("sms", "Sega - Master System - Mark III");
+        LIBRETRO_THUMB_SYSTEM.put("gamegear", "Sega - Game Gear");
+        LIBRETRO_THUMB_SYSTEM.put("wonderswan", "Bandai - WonderSwan");
+        LIBRETRO_THUMB_SYSTEM.put("ngp", "SNK - Neo Geo Pocket");
+        LIBRETRO_THUMB_SYSTEM.put("vb", "Nintendo - Virtual Boy");
+        LIBRETRO_THUMB_SYSTEM.put("dos", "DOS");
+        LIBRETRO_THUMB_SYSTEM.put("amiga", "Commodore - Amiga");
+        LIBRETRO_THUMB_SYSTEM.put("c64", "Commodore - 64");
+    }
+
+    File scrapedArtFile(Game g) {
+        File dir = new File(getExternalFilesDir(null), "art/" + g.systemId);
+        String name = baseOf(g.fileName).replaceAll("[^A-Za-z0-9._-]", "_");
+        return new File(dir, name + ".png");
+    }
+
+    String thumbName(String raw) {
+        // libretro thumbnails replace these characters with underscore.
+        return raw.replaceAll("[&*/:<>?\\\\|]", "_");
+    }
+
+    void scrapeArt() {
+        final List<Game> missing = new ArrayList<>();
+        for (Game g : games)
+            if (g.artUri == null && LIBRETRO_THUMB_SYSTEM.containsKey(g.systemId)) missing.add(g);
+        if (missing.isEmpty()) { toast("Every game already has box art"); return; }
+        scraping = true;
+        toast("Scraping box art for " + missing.size() + " games\u2026");
+        if (currentView.equals("settings")) showSettings();
+        io.execute(() -> {
+            int found = 0, done = 0;
+            for (Game g : missing) {
+                if (!scraping) break;
+                done++;
+                if (downloadThumb(g)) found++;
+                final int fDone = done, fFound = found;
+                if (done % 10 == 0 || done == missing.size())
+                    runOnUiThread(() -> statusLine.setText(
+                        "Scraping box art\u2026 " + fDone + "/" + missing.size()
+                        + " checked \u2022 " + fFound + " found"));
+                try { Thread.sleep(60); } catch (InterruptedException ignored) {}
+            }
+            final int fFound = found, fDone = done;
+            boolean stopped = !scraping;
+            scraping = false;
+            runOnUiThread(() -> {
+                updateStatus();
+                toast(stopped ? "Scraping stopped \u2014 " + fFound + " covers added"
+                              : "Box art done: " + fFound + " of " + fDone + " games matched");
+                if (currentView.equals("settings")) showSettings();
+                else if (currentView.equals("home")) showHome();
+            });
+        });
+    }
+
+    boolean downloadThumb(Game g) {
+        String system = LIBRETRO_THUMB_SYSTEM.get(g.systemId);
+        if (system == null) return false;
+        String[] candidates = { thumbName(baseOf(g.fileName)), thumbName(g.title) };
+        Set<String> tried = new HashSet<>();
+        for (String cand : candidates) {
+            if (cand.isEmpty() || !tried.add(cand)) continue;
+            HttpURLConnection conn = null;
+            try {
+                String url = "https://thumbnails.libretro.com/"
+                        + URLEncoder.encode(system, "UTF-8").replace("+", "%20")
+                        + "/Named_Boxarts/"
+                        + URLEncoder.encode(cand, "UTF-8").replace("+", "%20") + ".png";
+                conn = (HttpURLConnection) new URL(url).openConnection();
+                conn.setConnectTimeout(6000);
+                conn.setReadTimeout(6000);
+                conn.setRequestProperty("User-Agent", "MixxDeck/" + ownVersionName());
+                if (conn.getResponseCode() != 200) continue;
+                File dest = scrapedArtFile(g);
+                if (dest.getParentFile() != null) dest.getParentFile().mkdirs();
+                try (InputStream in = conn.getInputStream();
+                     OutputStream out = new FileOutputStream(dest)) {
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                if (dest.length() > 512) {
+                    g.artUri = Uri.fromFile(dest);
+                    return true;
+                }
+                dest.delete();
+            } catch (Exception ignored) {
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+        return false;
+    }
+
     // ---------- settings ----------
     void showSettings() {
         currentView = "settings";
@@ -1166,6 +1483,32 @@ public class MainActivity extends Activity {
         Button raBtn = bigBtn("RetroArch setup & cores");
         raBtn.setOnClickListener(v -> showRetroArch());
         content.addView(raBtn);
+
+        content.addView(tv("\nDual screen", 17, TEXT, true));
+        boolean companionOn = prefs.getBoolean("companion", true);
+        Button compBtn = bigBtn("Companion panel (second screen): " + (companionOn ? "On" : "Off"));
+        compBtn.setOnClickListener(v -> {
+            boolean now = !prefs.getBoolean("companion", true);
+            prefs.edit().putBoolean("companion", now).apply();
+            if (now) showCompanion(); else dismissCompanion();
+            showSettings();
+        });
+        content.addView(compBtn);
+        content.addView(tv(hasSecondDisplay()
+            ? "Second display detected — the companion panel shows the focused game, " +
+              "big Play/Favorite/Emulator/Search buttons, and your favorites/recents."
+            : "No second display detected on this device; the panel appears automatically " +
+              "on dual-screen handhelds like the Pocket Duo and RG DS Plus.", 13, MUTED, false));
+
+        content.addView(tv("\nMetadata & box art", 17, TEXT, true));
+        int missing = 0;
+        for (Game g : games) if (g.artUri == null) missing++;
+        content.addView(tv(games.size() + " games • " + missing + " missing box art. " +
+            "Scraping downloads cover art from the libretro thumbnails archive (free, no account) " +
+            "for games that have none. Your own art always wins.", 13, MUTED, false));
+        Button scrapeBtn = bigBtn(scraping ? "Scraping… (tap to stop)" : "Scrape missing box art");
+        scrapeBtn.setOnClickListener(v -> { if (scraping) scraping = false; else scrapeArt(); });
+        content.addView(scrapeBtn);
 
         content.addView(tv("\nEmulator per system", 17, TEXT, true));
         content.addView(tv("MixxDeck picks a default for each console/handheld. Tap any system to change " +

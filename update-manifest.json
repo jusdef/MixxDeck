@@ -1,6 +1,6 @@
 {
-  "versionCode": 8,
-  "versionName": "0.1.7",
-  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.7.apk",
-  "notes": "0.1.7: D-pad and joystick navigation rebuilt to follow the tile grid exactly - left/right moves within the row, up/down moves to the same column in the next row, one step per press. Includes multi-folder import (0.1.6), direct launch and per-system emulator choice (0.1.5)."
+  "versionCode": 9,
+  "versionName": "0.1.8",
+  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.8.apk",
+  "notes": "0.1.8: companion panel for dual-screen handhelds (Pocket Duo, RG DS Plus) - bottom screen shows the focused game/system with big Play, Favorite, Emulator and Search buttons, plus favorites/recents quick launch. Plus metadata scraping: Settings > Metadata & box art downloads missing cover art from the libretro thumbnails archive."
 }

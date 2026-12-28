@@ -118,6 +118,17 @@ the previous version.
   https://raw.githubusercontent.com/jusdef/MixxDeck/main/update-manifest.json
   (still editable in Settings > Updates if hosting ever moves).
 
+## 0.1.8 (Dec 28, 2026) — companion panel + box-art scraping
+- Dual-screen companion panel (Presentation API, auto-detected second
+  display): focused game/system details, Play/Favorite/Emulator/Search
+  touch buttons, favorites/recents quick launch on Home. Toggle in
+  Settings > Dual screen. Panel dismisses on pause so emulators get both
+  screens.
+- Metadata scraping: Settings > Metadata & box art downloads missing
+  cover art from thumbnails.libretro.com (Named_Boxarts) matched by ROM
+  filename; stored in app storage, user art always wins, progress in the
+  status line, tap again to stop.
+
 ## 0.1.7 (Dec 28, 2026) — grid-exact controller navigation
 - Focus movement is structural now: left/right = sibling tile in the row,
   up/down = same column in the next row; geometric fallback (45° cone)
