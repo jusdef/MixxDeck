@@ -173,7 +173,9 @@ the previous version.
    (`https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-<version>.apk`),
    and release `notes`.
 5. Add a changelog section to this README, commit everything, push to `main`.
-6. Verify: fetch the raw manifest URL (parses, matches the new version) and
+6. Only the current version stays public: convert previous GitHub Releases
+   to drafts and remove their APKs from `releases/` (Vern's rule, Dec 28, 2026).
+7. Verify: fetch the raw manifest URL (parses, matches the new version) and
    HEAD the raw APK URL (200). Devices on the previous version will see the
    Home update banner within a day, or immediately via Settings > Updates >
    Check for updates.
