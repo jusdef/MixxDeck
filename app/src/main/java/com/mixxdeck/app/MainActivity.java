@@ -21,7 +21,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /**
- * MixxDeck 0.1.9 — an original retro frontend for Android handhelds.
+ * MixxDeck 0.1.10 — an original retro frontend for Android handhelds.
  * Launcher icon: puzzle M on vinyl (7B). Splash: groove M (9B).
  * Library scanning via SAF, RetroArch-first launching, standalone fallback.
  * No ROMs, BIOS, emulators or cores are bundled.
@@ -949,7 +949,7 @@ public class MainActivity extends Activity {
                     if (parts.length == 2 && parts[1].equals(pkg))
                         return new String[]{"standalone", parts[0], pkg};
                 }
-                return new String[]{"standalone", pkg, pkg};
+                return new String[]{"standalone", appLabel(pkg), pkg};
             }
             return autoEmulator(sys);
         }
@@ -960,6 +960,75 @@ public class MainActivity extends Activity {
         if (emuChoice(sys).equals("ask")) return "Ask every time";
         String[] r = resolvedEmulator(sys);
         return r == null ? "No emulator found" : r[1];
+    }
+
+
+    String appLabel(String pkg) {
+        try {
+            PackageManager pm = getPackageManager();
+            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+        } catch (Exception e) { return pkg; }
+    }
+
+    /** Choose ANY installed launchable app as this system's emulator. */
+    void pickInstalledApp(Systems.Sys sys, Runnable after) {
+        Intent main = new Intent(Intent.ACTION_MAIN);
+        main.addCategory(Intent.CATEGORY_LAUNCHER);
+        Map<String, String> byPkg = new TreeMap<>();
+        for (ResolveInfo ri : getPackageManager().queryIntentActivities(main, 0)) {
+            String pkg = ri.activityInfo.packageName;
+            if (pkg.equals(getPackageName())) continue;
+            byPkg.put(pkg, ri.loadLabel(getPackageManager()).toString());
+        }
+        List<String[]> apps = new ArrayList<>();
+        for (Map.Entry<String, String> e : byPkg.entrySet())
+            apps.add(new String[]{e.getValue(), e.getKey()});
+        Collections.sort(apps, (a, b) -> a[0].compareToIgnoreCase(b[0]));
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        EditText search = new EditText(this);
+        search.setHint("Type to filter\u2026");
+        search.setSingleLine(true);
+        box.addView(search);
+        ListView list = new ListView(this);
+        box.addView(list, new LinearLayout.LayoutParams(-1, dp(420)));
+        final List<String[]> shown = new ArrayList<>(apps);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_list_item_1, new ArrayList<>());
+        list.setAdapter(adapter);
+        Runnable refill = () -> {
+            String q = search.getText().toString().toLowerCase();
+            shown.clear();
+            adapter.clear();
+            for (String[] a : apps) {
+                if (q.isEmpty() || a[0].toLowerCase().contains(q)
+                        || a[1].toLowerCase().contains(q)) {
+                    shown.add(a);
+                    adapter.add(a[0]);
+                }
+            }
+            adapter.notifyDataSetChanged();
+        };
+        refill.run();
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence c, int a, int b, int d) {}
+            public void onTextChanged(CharSequence c, int a, int b, int d) { refill.run(); }
+            public void afterTextChanged(Editable e) {}
+        });
+        AlertDialog dlg = new AlertDialog.Builder(this)
+            .setTitle(sys.name + " \u2014 pick any installed app")
+            .setView(box)
+            .setNegativeButton("Cancel", null)
+            .create();
+        list.setOnItemClickListener((parent, view, pos, id) -> {
+            String[] a = shown.get(pos);
+            prefs.edit().putString("emu_" + sys.id, "pkg:" + a[1]).apply();
+            toast(sys.name + " \u2192 " + a[0]);
+            dlg.dismiss();
+            if (after != null) after.run();
+        });
+        dlg.show();
     }
 
     void pickEmulator(Systems.Sys sys, Runnable after) {
@@ -981,10 +1050,23 @@ public class MainActivity extends Activity {
             labels.add(parts[0] + (isInstalled(parts[1]) ? "" : " (not installed)"));
             values.add("pkg:" + parts[1]);
         }
-        int checked = values.indexOf(emuChoice(sys));
+        String current = emuChoice(sys);
+        if (current.startsWith("pkg:") && !values.contains(current)) {
+            String pkg = current.substring(4);
+            labels.add(appLabel(pkg) + (isInstalled(pkg) ? "" : " (not installed)"));
+            values.add(current);
+        }
+        labels.add("Other installed app\u2026");
+        values.add("__other__");
+        int checked = values.indexOf(current);
         new AlertDialog.Builder(this)
             .setTitle(sys.name + " opens with\u2026")
             .setSingleChoiceItems(labels.toArray(new String[0]), checked, (d, which) -> {
+                if (values.get(which).equals("__other__")) {
+                    d.dismiss();
+                    pickInstalledApp(sys, after);
+                    return;
+                }
                 prefs.edit().putString("emu_" + sys.id, values.get(which)).apply();
                 toast(sys.name + " \u2192 " + labels.get(which));
                 d.dismiss();

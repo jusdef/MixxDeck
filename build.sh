@@ -33,8 +33,8 @@ if [ ! -f "$KS" ]; then
     -dname "CN=MixxDeck Debug,O=MixxDeck,C=US" >/dev/null 2>&1
 fi
 "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
-  --out mixxdeck-0.1.9.apk mixxdeck-aligned.apk
-"$BT/apksigner" verify --verbose mixxdeck-0.1.9.apk | head -3 || true
-"$BT/aapt2" dump badging mixxdeck-0.1.9.apk | head -4 || true
-ls -l mixxdeck-0.1.9.apk
-sha256sum mixxdeck-0.1.9.apk
+  --out mixxdeck-0.1.10.apk mixxdeck-aligned.apk
+"$BT/apksigner" verify --verbose mixxdeck-0.1.10.apk | head -3 || true
+"$BT/aapt2" dump badging mixxdeck-0.1.10.apk | head -4 || true
+ls -l mixxdeck-0.1.10.apk
+sha256sum mixxdeck-0.1.10.apk

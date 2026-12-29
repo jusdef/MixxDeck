@@ -118,6 +118,12 @@ the previous version.
   https://raw.githubusercontent.com/jusdef/MixxDeck/main/update-manifest.json
   (still editable in Settings > Updates if hosting ever moves).
 
+## 0.1.10 (Dec 28, 2026) — any installed app as emulator
+- Emulator-per-system picker gains **Other installed app…**: a searchable
+  list of every launchable installed app, so emulators outside MixxDeck's
+  built-in list can be assigned to any console/handheld. Choice persists
+  per system (`pkg:<package>`) and displays by app name.
+
 ## 0.1.9 (Dec 28, 2026) — PPSSPP Duo option
 - PSP standalone choices now include PPSSPP Duo (`org.ppsspp.ppssppduo`,
   dual-screen fork); when installed it is the Auto default for PSP.

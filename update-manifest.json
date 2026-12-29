@@ -1,6 +1,6 @@
 {
-  "versionCode": 10,
-  "versionName": "0.1.9",
-  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.9.apk",
-  "notes": "0.1.9: PPSSPP Duo added as a PSP emulator option (Settings > Emulator per system > PSP). If PPSSPP Duo is installed it becomes the PSP default for its dual-screen features; switch back to PPSSPP, PPSSPP Gold, RetroArch, Auto or Ask any time."
+  "versionCode": 11,
+  "versionName": "0.1.10",
+  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.10.apk",
+  "notes": "0.1.10: every console/handheld can now use ANY installed app as its emulator. Settings > Emulator per system > pick a system > Other installed app... shows a searchable list of everything installed; your pick is remembered per system and shown by name. Works from the Y-button game options too."
 }
