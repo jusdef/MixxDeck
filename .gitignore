@@ -22,3 +22,7 @@ tools/android-sdk/
 # Generated media sidecars
 icon-options/*.json
 LOCAL-NOTES.md
+
+# Local push helper
+.proxy_connect.py
+.oldapks/
