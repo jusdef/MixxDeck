@@ -718,7 +718,7 @@ public class MainActivity extends Activity {
                     // on internal storage): scan it directly, plus children.
                     String leaf = rootId.substring(rootId.lastIndexOf('/') + 1)
                             .substring(rootId.substring(rootId.lastIndexOf('/') + 1).lastIndexOf(':') + 1);
-                    Systems.Sys self = Systems.BY_ALIAS.get(leaf.toLowerCase(Locale.US));
+                    Systems.Sys self = Systems.byAlias(leaf);
                     if (self != null) {
                         Doc d = new Doc(); d.id = rootId; d.name = leaf;
                         d.mime = DocumentsContract.Document.MIME_TYPE_DIR;
@@ -753,7 +753,7 @@ public class MainActivity extends Activity {
     void scanLevel(Uri tree, String dirId, int depth, List<Game> found) {
         for (Doc d : children(tree, dirId)) {
             if (!d.isDir()) continue;
-            Systems.Sys sys = Systems.BY_ALIAS.get(d.name.toLowerCase(Locale.US));
+            Systems.Sys sys = Systems.byAlias(d.name);
             if (sys != null) scanSystem(tree, d, sys, found);
             else if (depth < 1) scanLevel(tree, d.id, depth + 1, found); // e.g. roms/ wrapper
         }
@@ -1406,6 +1406,10 @@ public class MainActivity extends Activity {
         LIBRETRO_THUMB_SYSTEM.put("dos", "DOS");
         LIBRETRO_THUMB_SYSTEM.put("amiga", "Commodore - Amiga");
         LIBRETRO_THUMB_SYSTEM.put("c64", "Commodore - 64");
+        LIBRETRO_THUMB_SYSTEM.put("atari5200", "Atari - 5200");
+        LIBRETRO_THUMB_SYSTEM.put("sega32x", "Sega - 32X");
+        LIBRETRO_THUMB_SYSTEM.put("psvita", "Sony - PlayStation Vita");
+        LIBRETRO_THUMB_SYSTEM.put("xbox360", "Microsoft - Xbox 360");
     }
 
     File scrapedArtFile(Game g) {

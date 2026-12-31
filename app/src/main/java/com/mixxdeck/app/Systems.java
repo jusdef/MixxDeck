@@ -22,9 +22,16 @@ public class Systems {
     public static final Map<String, Sys> BY_ALIAS = new HashMap<>();
     public static final Map<String, Sys> BY_ID = new HashMap<>();
 
+    /** Folder-name lookup tolerant of spaces, underscores and hyphens:
+        "PS Vita", "ps_vita" and "psvita" all match. */
+    public static Sys byAlias(String folder) {
+        if (folder == null) return null;
+        return BY_ALIAS.get(folder.toLowerCase(Locale.US).replaceAll("[\\s_\\-]", ""));
+    }
+
     private static void add(Sys s) {
         ALL.add(s); BY_ID.put(s.id, s);
-        for (String a : s.aliases) BY_ALIAS.put(a.trim().toLowerCase(Locale.US), s);
+        for (String a : s.aliases) BY_ALIAS.put(a.trim().toLowerCase(Locale.US).replaceAll("[\\s_\\-]", ""), s);
     }
 
     static {
@@ -56,6 +63,10 @@ public class Systems {
         add(new Sys("vb","Virtual Boy","virtualboy,vb","vb,zip","mednafen_vb,beetle_vb","",""));
         add(new Sys("dos","DOS","dos,pc","zip,conf,exe,bat,iso","dosbox_pure,dosbox_core","",""));
         add(new Sys("amiga","Amiga","amiga","adf,ipf,hdf,lha,zip,uae","puae,puae2021","","Kickstart ROMs from your own Amiga required by the core."));
+        add(new Sys("atari5200","Atari 5200","atari5200,a5200,5200","a52,bin,zip","atari800","","BIOS from your own console required by the core."));
+        add(new Sys("sega32x","Sega 32X","sega32x,32x","32x,bin,zip,7z","picodrive,genesis_plus_gx","",""));
+        add(new Sys("psvita","PS Vita","psvita,vita,playstationvita","vpk,zip,7z","","Vita3K|org.vita3k.emulator","Standalone Vita3K. Games are folders/VPKs dumped from your own Vita; pick Vita3K or any installed app in Settings."));
+        add(new Sys("xbox360","Xbox 360","xbox360,x360","iso,zip,7z","","","No mature Android emulator yet; pick any installed app in Settings if you use one."));
         add(new Sys("c64","Commodore 64","c64,commodore64","d64,t64,prg,crt,zip","vice_x64,vice_x64sc","",""));
     }
 

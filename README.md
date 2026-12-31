@@ -118,6 +118,12 @@ the previous version.
   https://raw.githubusercontent.com/jusdef/MixxDeck/main/update-manifest.json
   (still editable in Settings > Updates if hosting ever moves).
 
+## 0.1.11 (Dec 31, 2026) — more systems, forgiving folder names
+- Added Atari 5200 (atari800 core), Sega 32X (PicoDrive), PS Vita
+  (Vita3K standalone) and Xbox 360 (assign any installed app).
+- Folder matching ignores spaces/underscores/hyphens: "PS Vita",
+  "Xbox 360", "Sega 32X" folders now scan correctly.
+
 ## 0.1.10 (Dec 28, 2026) — any installed app as emulator
 - Emulator-per-system picker gains **Other installed app…**: a searchable
   list of every launchable installed app, so emulators outside MixxDeck's

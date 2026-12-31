@@ -1,6 +1,6 @@
 {
-  "versionCode": 11,
-  "versionName": "0.1.10",
-  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.10.apk",
-  "notes": "0.1.10: every console/handheld can now use ANY installed app as its emulator. Settings > Emulator per system > pick a system > Other installed app... shows a searchable list of everything installed; your pick is remembered per system and shown by name. Works from the Y-button game options too."
+  "versionCode": 12,
+  "versionName": "0.1.11",
+  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.11.apk",
+  "notes": "0.1.11: added Atari 5200, Sega 32X, PS Vita and Xbox 360. Folder matching now ignores spaces, underscores and hyphens, so folders like \"PS Vita\" or \"Xbox 360\" are recognized."
 }
