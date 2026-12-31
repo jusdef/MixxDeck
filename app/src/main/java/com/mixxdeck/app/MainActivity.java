@@ -426,6 +426,7 @@ public class MainActivity extends Activity {
 
         final List<Systems.Sys> sysList = new ArrayList<>();
         for (Systems.Sys sys : Systems.ALL) if (bySystem.containsKey(sys.id)) sysList.add(sys);
+        sysList.sort((a, b) -> a.name.compareToIgnoreCase(b.name));
         // Manual tile rows (no GridView nested in a ScrollView: that swallowed
         // item clicks and made tiles unreachable by D-pad focus search).
         int sysCols = effectiveCols(150, Math.max(3, cols - 1));

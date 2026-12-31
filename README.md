@@ -118,6 +118,9 @@ the previous version.
   https://raw.githubusercontent.com/jusdef/MixxDeck/main/update-manifest.json
   (still editable in Settings > Updates if hosting ever moves).
 
+## 0.1.13 (Dec 31, 2026) — alphabetical system tiles
+- Home system tiles sorted A-Z by system name.
+
 ## 0.1.12 (Dec 31, 2026) — original Xbox / HakuX
 - Added original Xbox (folder "Xbox") with HakuX, HakuX-Advanced and
   X1 BOX as standalone choices. HakuX is OG Xbox, not 360.
