@@ -68,6 +68,10 @@ public class Systems {
         add(new Sys("psvita","PS Vita","psvita,vita,playstationvita","vpk,zip,7z","","Vita3K|org.vita3k.emulator","Standalone Vita3K. Games are folders/VPKs dumped from your own Vita; pick Vita3K or any installed app in Settings."));
         add(new Sys("xbox","Xbox","xbox,ogxbox,xboxoriginal","iso,xiso,zip,7z","","HakuX|com.rfandango.haku_x;HakuX-Advanced|com.rfandango.haku_x.themes;X1 BOX|com.izzy2lost.x1box","Standalone HakuX preferred. Original Xbox, not 360."));
         add(new Sys("xbox360","Xbox 360","xbox360,x360","iso,zip,7z","","","HakuX is original Xbox, not 360. Pick any installed app in Settings if you use one for 360."));
+        add(new Sys("gameandwatch","Game & Watch","gameandwatch,gw,gamewatch","mgw,zip","gw","",""));
+        add(new Sys("pico8","PICO-8","pico8,pico","p8,png,zip","retro8","","PICO-8 carts; standalone PICO-8 needs your own licensed copy."));
+        add(new Sys("sg1000","SG-1000","sg1000,sg","sg,bin,zip,7z","genesis_plus_gx,gearcoleco","",""));
+        add(new Sys("atomiswave","Atomiswave","atomiswave,awave","zip,7z,chd","flycast","","BIOS from your own board required by the core."));
         add(new Sys("c64","Commodore 64","c64,commodore64","d64,t64,prg,crt,zip","vice_x64,vice_x64sc","",""));
     }
 

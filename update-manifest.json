@@ -1,6 +1,6 @@
 {
-  "versionCode": 14,
-  "versionName": "0.1.13",
-  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.13.apk",
-  "notes": "0.1.13: system tiles on Home are now in alphabetical order. Includes Atari 5200, Sega 32X, PS Vita, Xbox 360 and original Xbox (HakuX)."
+  "versionCode": 15,
+  "versionName": "0.1.14",
+  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.14.apk",
+  "notes": "0.1.14: added Game & Watch, PICO-8, SG-1000 and Atomiswave. System tiles alphabetical."
 }
