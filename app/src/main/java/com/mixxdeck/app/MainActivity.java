@@ -1860,6 +1860,8 @@ public class MainActivity extends Activity {
             content.addView(b);
         }
 
+        content.addView(tv("\nArt & scraping", 17, TEXT, true));
+        content.addView(tv("ScreenScraper.fr covers and importing art from another frontend. Per-game upload/scrape is on the Y button.", 13, MUTED, false));
         Button ssBtn = bigBtn("ScreenScraper.fr login" + (prefs.getString("ssUser","").isEmpty() ? "" : " (" + prefs.getString("ssUser","") + ")"));
         ssBtn.setOnClickListener(v -> editTextPref("ScreenScraper username", "ssUser", false,
             () -> editTextPref("ScreenScraper password", "ssPass", true, () -> showSettings())));

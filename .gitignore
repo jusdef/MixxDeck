@@ -26,3 +26,4 @@ LOCAL-NOTES.md
 # Local push helper
 .proxy_connect.py
 .oldapks/
+proxy_connect.py

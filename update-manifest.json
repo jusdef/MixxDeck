@@ -1,6 +1,6 @@
 {
-  "versionCode": 18,
-  "versionName": "0.1.17",
-  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.17.apk",
-  "notes": "0.1.17: per-game art upload and scraping (Y button), ScreenScraper.fr support, import art from another frontend, settings backup/restore for cloud storage, RetroAchievements sync."
+  "versionCode": 19,
+  "versionName": "0.1.18",
+  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.18.apk",
+  "notes": "0.1.18: Art & scraping gets its own Settings heading."
 }

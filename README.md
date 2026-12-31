@@ -124,6 +124,9 @@ the previous version.
 
 Tiles only appear for systems where games are found.
 
+## 0.1.18 (Dec 31, 2026)
+- Settings: "Art & scraping" heading for ScreenScraper/import art.
+
 ## 0.1.17 (Dec 31, 2026) — art, backup, achievements
 - Per-game (Y button): upload art, scrape one game via libretro or
   ScreenScraper.fr (your account, credentials stay on device).
