@@ -72,6 +72,22 @@ public class Systems {
         add(new Sys("pico8","PICO-8","pico8,pico","p8,png,zip","retro8","","PICO-8 carts; standalone PICO-8 needs your own licensed copy."));
         add(new Sys("sg1000","SG-1000","sg1000,sg","sg,bin,zip,7z","genesis_plus_gx,gearcoleco","",""));
         add(new Sys("atomiswave","Atomiswave","atomiswave,awave","zip,7z,chd","flycast","","BIOS from your own board required by the core."));
+        add(new Sys("naomi","Naomi","naomi","zip,7z,chd","flycast","","BIOS from your own board required by the core."));
+        add(new Sys("neogeocd","Neo Geo CD","neogeocd,ngcd","cue,chd,iso","neocd","","BIOS from your own console required by the core."));
+        add(new Sys("tgcd","TurboGrafx-CD","turbografxcd,tgcd,pcecd,pcenginecd","cue,chd,iso","mednafen_pce_fast,mednafen_pce","","BIOS from your own console required by the core."));
+        add(new Sys("pcfx","PC-FX","pcfx","cue,chd,iso","mednafen_pcfx","","BIOS from your own console required by the core."));
+        add(new Sys("fds","Famicom Disk System","fds,famicomdisksystem","fds,zip","fceumm,nestopia","","BIOS from your own console required by the core."));
+        add(new Sys("colecovision","ColecoVision","colecovision,coleco","col,bin,zip,7z","gearcoleco,bluemsx","","BIOS from your own console required by the core."));
+        add(new Sys("intellivision","Intellivision","intellivision","int,bin,rom,zip","freeintv","","BIOS from your own console required by the core."));
+        add(new Sys("lynx","Atari Lynx","lynx,atarilynx","lnx,zip","mednafen_lynx,handy","","BIOS from your own console required by the core."));
+        add(new Sys("jaguar","Atari Jaguar","jaguar,atarijaguar","j64,jag,rom,zip","virtualjaguar","",""));
+        add(new Sys("3do","3DO","3do","iso,cue,chd","opera","","BIOS from your own console required by the core."));
+        add(new Sys("msx","MSX","msx,msx2","rom,dsk,cas,zip","bluemsx,fmsx","","BIOS from your own computer required by the core."));
+        add(new Sys("zxspectrum","ZX Spectrum","zxspectrum,spectrum,zx","tzx,tap,z80,sna,zip","fuse","",""));
+        add(new Sys("vectrex","Vectrex","vectrex","vec,bin,zip","vecx","",""));
+        add(new Sys("pokemonmini","Pokemon Mini","pokemonmini,pokemini","min,zip","pokemini","","BIOS from your own console required by the core."));
+        add(new Sys("tic80","TIC-80","tic80,tic","tic,zip","tic80","",""));
+        add(new Sys("scummvm","ScummVM","scummvm","scummvm,zip","scummvm","",""));
         add(new Sys("c64","Commodore 64","c64,commodore64","d64,t64,prg,crt,zip","vice_x64,vice_x64sc","",""));
     }
 

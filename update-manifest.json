@@ -1,6 +1,6 @@
 {
-  "versionCode": 15,
-  "versionName": "0.1.14",
-  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.14.apk",
-  "notes": "0.1.14: added Game & Watch, PICO-8, SG-1000 and Atomiswave. System tiles alphabetical."
+  "versionCode": 16,
+  "versionName": "0.1.15",
+  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.15.apk",
+  "notes": "0.1.15: added Naomi, Neo Geo CD, TurboGrafx-CD, PC-FX, Famicom Disk System, ColecoVision, Intellivision, Atari Lynx, Atari Jaguar, 3DO, MSX, ZX Spectrum, Vectrex, Pokemon Mini, TIC-80 and ScummVM."
 }
