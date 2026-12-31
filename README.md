@@ -118,6 +118,15 @@ the previous version.
   https://raw.githubusercontent.com/jusdef/MixxDeck/main/update-manifest.json
   (still editable in Settings > Updates if hosting ever moves).
 
+## Supported systems (80)
+
+3DO, Amiga, Amstrad CPC, Apple II, Arcade, Arduboy, Atari 2600, Atari 5200, Atari 7800, Atari Jaguar, Atari Lynx, Atari ST, Atomiswave, Channel F, ColecoVision, Commodore 64, CPS-1, CPS-2, CPS-3, DOS, Dreamcast, EasyRPG, Famicom Disk System, Game & Watch, Game Boy, Game Boy Advance, Game Boy Color, Game Gear, GameCube, Genesis / Mega Drive, Intellivision, MAME, Master System, Mega Duck, MSX, Naomi, Neo Geo, Neo Geo CD, Neo Geo Pocket, NES, Nintendo 3DS, Nintendo 64, Nintendo DS, Nintendo Switch, Odyssey 2, OpenBOR, PC-98, PC-FX, Philips CD-i, PICO-8, PlayStation, PlayStation 2, PlayStation 3, Pokemon Mini, PS Vita, PSP, ScummVM, Sega 32X, Sega CD, Sega Chihiro, Sega Model 2, Sega Model 3, Sega Saturn, Sega ST-V, SG-1000, Sharp X68000, Super Nintendo, Supervision, TIC-80, Triforce, TurboGrafx-16 / PC Engine, TurboGrafx-CD, Vectrex, Virtual Boy, Wii, Wii U, WonderSwan, Xbox, Xbox 360, ZX Spectrum.
+
+Tiles only appear for systems where games are found.
+
+## 0.1.16 (Dec 31, 2026) — public system list
+- Expanded to 80 systems for public sharing.
+
 ## 0.1.15 (Dec 31, 2026) — sixteen more systems
 - Added Naomi, Neo Geo CD, TurboGrafx-CD, PC-FX, Famicom Disk System,
   ColecoVision, Intellivision, Atari Lynx, Atari Jaguar, 3DO, MSX,

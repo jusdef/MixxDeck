@@ -1,6 +1,6 @@
 {
-  "versionCode": 16,
-  "versionName": "0.1.15",
-  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.15.apk",
-  "notes": "0.1.15: added Naomi, Neo Geo CD, TurboGrafx-CD, PC-FX, Famicom Disk System, ColecoVision, Intellivision, Atari Lynx, Atari Jaguar, 3DO, MSX, ZX Spectrum, Vectrex, Pokemon Mini, TIC-80 and ScummVM."
+  "versionCode": 17,
+  "versionName": "0.1.16",
+  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.16.apk",
+  "notes": "0.1.16: 80 systems for public release, incl. Neo Geo, PS3, Switch, Wii U, Atari ST, Amstrad CPC, Apple II, X68000, PC-98, CD-i, Channel F, Odyssey 2, Supervision, Mega Duck, Arduboy, EasyRPG, OpenBOR, MAME, CPS-1/2/3, Sega Model 2/3, ST-V, Chihiro and Triforce."
 }

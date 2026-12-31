@@ -88,6 +88,32 @@ public class Systems {
         add(new Sys("pokemonmini","Pokemon Mini","pokemonmini,pokemini","min,zip","pokemini","","BIOS from your own console required by the core."));
         add(new Sys("tic80","TIC-80","tic80,tic","tic,zip","tic80","",""));
         add(new Sys("scummvm","ScummVM","scummvm","scummvm,zip","scummvm","",""));
+        add(new Sys("neogeo","Neo Geo","neogeo,aes,mvs","zip,7z","fbneo","","BIOS from your own console required by the core."));
+        add(new Sys("ps3","PlayStation 3","ps3,playstation3","iso,pkg,zip,7z","","","No mature Android emulator yet; pick any installed app in Settings."));
+        add(new Sys("switch","Nintendo Switch","switch,nswitch","nsp,xci,zip","","","Pick any installed app in Settings; keys/firmware from your own console."));
+        add(new Sys("wiiu","Wii U","wiiu","wua,wux,iso,zip","","","Pick any installed app in Settings."));
+        add(new Sys("atarist","Atari ST","atarist,st","st,msa,zip","hatari","","TOS ROM from your own computer required by the core."));
+        add(new Sys("amstradcpc","Amstrad CPC","amstradcpc,cpc","dsk,cdt,zip","cap32","",""));
+        add(new Sys("apple2","Apple II","apple2,appleii","dsk,woz,po,zip","applewin","",""));
+        add(new Sys("x68000","Sharp X68000","x68000,sharp68000","dim,xdf,zip","px68k","","BIOS from your own computer required by the core."));
+        add(new Sys("pc98","PC-98","pc98,necpc98","hdi,fdi,d88,zip","np2kai","","BIOS from your own computer required by the core."));
+        add(new Sys("cdi","Philips CD-i","cdi,philipscdi","cue,chd,iso","same_cdi","","BIOS from your own console required by the core."));
+        add(new Sys("channelf","Channel F","channelf,fairchild","bin,zip","freechaf","",""));
+        add(new Sys("odyssey2","Odyssey 2","odyssey2,videopac","bin,zip","o2em","","BIOS from your own console required by the core."));
+        add(new Sys("supervision","Supervision","supervision","sv,bin,zip","potator","",""));
+        add(new Sys("megaduck","Mega Duck","megaduck","bin,zip","sameduck","",""));
+        add(new Sys("arduboy","Arduboy","arduboy","hex,arduboy,zip","arduous","",""));
+        add(new Sys("easyrpg","EasyRPG","easyrpg,rpgmaker","zip","easyrpg","",""));
+        add(new Sys("openbor","OpenBOR","openbor","pak,zip","","","Pick any installed app in Settings."));
+        add(new Sys("mame","MAME","mame","zip,7z,chd","mame","",""));
+        add(new Sys("cps1","CPS-1","cps1","zip,7z","fbneo","",""));
+        add(new Sys("cps2","CPS-2","cps2","zip,7z","fbneo","",""));
+        add(new Sys("cps3","CPS-3","cps3","zip,7z,chd","fbneo","",""));
+        add(new Sys("segamodel2","Sega Model 2","segamodel2,model2","zip,7z","","","Pick any installed app in Settings."));
+        add(new Sys("segamodel3","Sega Model 3","segamodel3,model3","zip,7z","","Supermodel|com.supermodel3.emulator","Pick Supermodel or any installed app in Settings."));
+        add(new Sys("stv","Sega ST-V","stv,segastv","zip,7z,chd","mednafen_saturn","","BIOS from your own board required by the core."));
+        add(new Sys("chihiro","Sega Chihiro","chihiro","zip,7z,chd","flycast","","BIOS from your own board required by the core."));
+        add(new Sys("triforce","Triforce","triforce","iso,zip","","","Pick any installed app in Settings."));
         add(new Sys("c64","Commodore 64","c64,commodore64","d64,t64,prg,crt,zip","vice_x64,vice_x64sc","",""));
     }
 
