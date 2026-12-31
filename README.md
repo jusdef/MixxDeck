@@ -124,6 +124,15 @@ the previous version.
 
 Tiles only appear for systems where games are found.
 
+## 0.1.17 (Dec 31, 2026) — art, backup, achievements
+- Per-game (Y button): upload art, scrape one game via libretro or
+  ScreenScraper.fr (your account, credentials stay on device).
+- Import art from another frontend's art folder, matched by file name.
+- Settings backup/restore as a JSON file you can keep in any cloud
+  storage (Drive, Dropbox, etc.) via the system picker.
+- RetroAchievements sync: username + web API key shows points/rank;
+  unlocks happen in RetroArch signed in with the same account.
+
 ## 0.1.16 (Dec 31, 2026) — public system list
 - Expanded to 80 systems for public sharing.
 

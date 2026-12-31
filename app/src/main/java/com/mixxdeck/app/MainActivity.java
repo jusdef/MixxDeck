@@ -65,6 +65,8 @@ public class MainActivity extends Activity {
     Game companionGame;
     Systems.Sys companionSys;
     boolean scraping = false;
+    Game pendingArtGame;
+    static final int REQ_ART = 43, REQ_BACKUP_SAVE = 44, REQ_BACKUP_OPEN = 45, REQ_FRONTEND_ART = 46;
 
     static class Game {
         String title, fileName, systemId;
@@ -673,6 +675,246 @@ public class MainActivity extends Activity {
             } else toast("That folder is already in MixxDeck");
             scan();
         }
+        if (res == RESULT_OK && data != null && data.getData() != null) {
+            Uri uri = data.getData();
+            if (req == REQ_ART && pendingArtGame != null) importArt(pendingArtGame, uri);
+            else if (req == REQ_BACKUP_SAVE) writeBackup(uri);
+            else if (req == REQ_BACKUP_OPEN) readBackup(uri);
+            else if (req == REQ_FRONTEND_ART) importFrontendArt(uri);
+        }
+    }
+
+    void pickArtFor(Game g) {
+        pendingArtGame = g;
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.setType("image/*");
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        startActivityForResult(i, REQ_ART);
+    }
+    void importArt(Game g, Uri uri) {
+        io.execute(() -> {
+            try {
+                File dest = scrapedArtFile(g);
+                if (dest.getParentFile() != null) dest.getParentFile().mkdirs();
+                try (InputStream in = getContentResolver().openInputStream(uri);
+                     OutputStream out = new FileOutputStream(dest)) {
+                    byte[] buf = new byte[16384]; int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                g.artUri = Uri.fromFile(dest);
+                artCache.remove(g.artUri.toString());
+                runOnUiThread(() -> { toast("Art saved for " + g.title); showHome(); });
+            } catch (Exception e) {
+                runOnUiThread(() -> toast("Could not import that image"));
+            }
+        });
+    }
+    void scrapeOne(Game g) {
+        toast("Scraping " + g.title + "\u2026");
+        io.execute(() -> {
+            boolean ok = downloadThumb(g);
+            runOnUiThread(() -> { toast(ok ? "Cover found for " + g.title : "No libretro cover matched " + g.title); if (ok) showHome(); });
+        });
+    }
+    // ScreenScraper.fr API (user account required; credentials stay on device)
+    static final Map<String,Integer> SS_SYSTEM = new HashMap<>();
+    static {
+        SS_SYSTEM.put("nes",3); SS_SYSTEM.put("snes",4); SS_SYSTEM.put("gb",9); SS_SYSTEM.put("gbc",10);
+        SS_SYSTEM.put("gba",12); SS_SYSTEM.put("n64",14); SS_SYSTEM.put("gc",13); SS_SYSTEM.put("wii",16);
+        SS_SYSTEM.put("nds",15); SS_SYSTEM.put("3ds",17); SS_SYSTEM.put("genesis",1); SS_SYSTEM.put("segacd",20);
+        SS_SYSTEM.put("saturn",22); SS_SYSTEM.put("dreamcast",23); SS_SYSTEM.put("psx",57); SS_SYSTEM.put("ps2",58);
+        SS_SYSTEM.put("psp",61); SS_SYSTEM.put("sms",2); SS_SYSTEM.put("gamegear",21); SS_SYSTEM.put("tg16",31);
+        SS_SYSTEM.put("atari2600",26); SS_SYSTEM.put("atari7800",41); SS_SYSTEM.put("atari5200",40);
+        SS_SYSTEM.put("sega32x",19); SS_SYSTEM.put("sg1000",109); SS_SYSTEM.put("lynx",28); SS_SYSTEM.put("jaguar",27);
+        SS_SYSTEM.put("neogeo",142); SS_SYSTEM.put("arcade",75); SS_SYSTEM.put("mame",75); SS_SYSTEM.put("dos",135);
+        SS_SYSTEM.put("amiga",64); SS_SYSTEM.put("c64",66); SS_SYSTEM.put("msx",113); SS_SYSTEM.put("zxspectrum",76);
+        SS_SYSTEM.put("colecovision",48); SS_SYSTEM.put("intellivision",115); SS_SYSTEM.put("vectrex",102);
+        SS_SYSTEM.put("wonderswan",45); SS_SYSTEM.put("ngp",25); SS_SYSTEM.put("vb",11); SS_SYSTEM.put("fds",106);
+        SS_SYSTEM.put("pcfx",72); SS_SYSTEM.put("3do",29); SS_SYSTEM.put("xbox",32); SS_SYSTEM.put("xbox360",33);
+        SS_SYSTEM.put("ps3",59); SS_SYSTEM.put("switch",225); SS_SYSTEM.put("wiiu",18); SS_SYSTEM.put("naomi",56);
+        SS_SYSTEM.put("atomiswave",53); SS_SYSTEM.put("gameandwatch",52); SS_SYSTEM.put("pokemonmini",211);
+    }
+    void scrapeScreenScraper(Game g) {
+        String user = prefs.getString("ssUser", ""), pass = prefs.getString("ssPass", "");
+        if (user.isEmpty() || pass.isEmpty()) { toast("Add your ScreenScraper login in Settings first"); showSettings(); return; }
+        Integer sysId = SS_SYSTEM.get(g.systemId);
+        if (sysId == null) { toast("ScreenScraper has no mapping for this system yet"); return; }
+        toast("ScreenScraper: searching " + g.title + "\u2026");
+        io.execute(() -> {
+            boolean ok = false;
+            try {
+                String url = "https://www.screenscraper.fr/api2/jeuInfos.php?devid=mixxdeck&devpassword=mixxdeck"
+                    + "&softname=MixxDeck&output=json&ssid=" + URLEncoder.encode(user, "UTF-8")
+                    + "&sspassword=" + URLEncoder.encode(pass, "UTF-8")
+                    + "&systemeid=" + sysId + "&romtype=rom&romnom=" + URLEncoder.encode(g.fileName, "UTF-8");
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(10000); c.setReadTimeout(15000);
+                c.setRequestProperty("User-Agent", "MixxDeck/" + ownVersionName());
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"))) {
+                    String line; while ((line = r.readLine()) != null) sb.append(line);
+                }
+                JSONObject root = new JSONObject(sb.toString());
+                JSONObject jeu = root.getJSONObject("response").getJSONObject("jeu");
+                org.json.JSONArray medias = jeu.getJSONArray("medias");
+                String mediaUrl = null;
+                for (int i = 0; i < medias.length(); i++) {
+                    JSONObject m = medias.getJSONObject(i);
+                    String type = m.optString("type", "");
+                    if (type.equals("box-2D") || type.equals("box-3D") || type.equals("wheel")) {
+                        mediaUrl = m.optString("url", "");
+                        if (type.equals("box-2D")) break;
+                    }
+                }
+                if (mediaUrl != null && !mediaUrl.isEmpty()) {
+                    HttpURLConnection mc = (HttpURLConnection) new URL(mediaUrl).openConnection();
+                    mc.setConnectTimeout(10000); mc.setReadTimeout(15000);
+                    File dest = scrapedArtFile(g);
+                    if (dest.getParentFile() != null) dest.getParentFile().mkdirs();
+                    try (InputStream in = mc.getInputStream(); OutputStream out = new FileOutputStream(dest)) {
+                        byte[] buf = new byte[16384]; int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    }
+                    if (dest.length() > 512) { g.artUri = Uri.fromFile(dest); artCache.remove(g.artUri.toString()); ok = true; }
+                }
+            } catch (Exception ignored) {}
+            final boolean fok = ok;
+            runOnUiThread(() -> { toast(fok ? "ScreenScraper cover saved for " + g.title : "ScreenScraper found no cover (check login/quota)"); if (fok) showHome(); });
+        });
+    }
+    // Settings backup/restore (JSON file; save it to Drive/Dropbox/etc. via the picker)
+    void backupSettings() {
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.setType("application/json");
+        i.putExtra(Intent.EXTRA_TITLE, "mixxdeck-settings.json");
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        startActivityForResult(i, REQ_BACKUP_SAVE);
+    }
+    void restoreSettings() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.setType("*/*");
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        startActivityForResult(i, REQ_BACKUP_OPEN);
+    }
+    void writeBackup(Uri uri) {
+        io.execute(() -> {
+            try {
+                JSONObject o = new JSONObject();
+                for (Map.Entry<String, ?> e : prefs.getAll().entrySet()) {
+                    Object v = e.getValue();
+                    if (v instanceof Set) o.put(e.getKey(), new org.json.JSONArray((Set) v));
+                    else o.put(e.getKey(), v);
+                }
+                try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                    out.write(o.toString(2).getBytes("UTF-8"));
+                }
+                runOnUiThread(() -> toast("Settings backup saved"));
+            } catch (Exception e) { runOnUiThread(() -> toast("Backup failed")); }
+        });
+    }
+    void readBackup(Uri uri) {
+        io.execute(() -> {
+            try {
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(getContentResolver().openInputStream(uri), "UTF-8"))) {
+                    String line; while ((line = r.readLine()) != null) sb.append(line);
+                }
+                JSONObject o = new JSONObject(sb.toString());
+                SharedPreferences.Editor ed = prefs.edit();
+                java.util.Iterator<String> keys = o.keys();
+                while (keys.hasNext()) {
+                    String k = keys.next(); Object v = o.get(k);
+                    if (v instanceof org.json.JSONArray) {
+                        Set<String> set = new HashSet<>();
+                        org.json.JSONArray a = (org.json.JSONArray) v;
+                        for (int i = 0; i < a.length(); i++) set.add(a.optString(i));
+                        ed.putStringSet(k, set);
+                    } else if (v instanceof Boolean) ed.putBoolean(k, (Boolean) v);
+                    else if (v instanceof Integer) ed.putInt(k, (Integer) v);
+                    else if (v instanceof Long) ed.putLong(k, (Long) v);
+                    else if (v instanceof Double) ed.putFloat(k, ((Double) v).floatValue());
+                    else ed.putString(k, String.valueOf(v));
+                }
+                ed.apply();
+                runOnUiThread(() -> { toast("Settings restored — restart MixxDeck to apply everything"); showSettings(); });
+            } catch (Exception e) { runOnUiThread(() -> toast("That file is not a MixxDeck backup")); }
+        });
+    }
+    // Import art from another frontend: pick its art folder; images matched by game name
+    void importFrontendArtPicker() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivityForResult(i, REQ_FRONTEND_ART);
+    }
+    void importFrontendArt(Uri tree) {
+        toast("Importing frontend art\u2026");
+        io.execute(() -> {
+            Map<String, Game> byBase = new HashMap<>();
+            for (Game g : games) byBase.put(baseOf(g.fileName).toLowerCase(Locale.US), g);
+            int[] count = {0};
+            try {
+                String rootId = DocumentsContract.getTreeDocumentId(tree);
+                importArtLevel(tree, rootId, 0, byBase, count);
+            } catch (Exception ignored) {}
+            runOnUiThread(() -> { toast("Imported art for " + count[0] + " games"); showHome(); });
+        });
+    }
+    void importArtLevel(Uri tree, String dirId, int depth, Map<String, Game> byBase, int[] count) {
+        for (Doc d : children(tree, dirId)) {
+            if (d.isDir()) { if (depth < 3) importArtLevel(tree, d.id, depth + 1, byBase, count); continue; }
+            String lower = d.name.toLowerCase(Locale.US);
+            if (!(lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp"))) continue;
+            Game g = byBase.get(baseOf(d.name).toLowerCase(Locale.US));
+            if (g == null) continue;
+            try {
+                Uri docUri = DocumentsContract.buildDocumentUriUsingTree(tree, d.id);
+                File dest = scrapedArtFile(g);
+                if (dest.getParentFile() != null) dest.getParentFile().mkdirs();
+                try (InputStream in = getContentResolver().openInputStream(docUri);
+                     OutputStream out = new FileOutputStream(dest)) {
+                    byte[] buf = new byte[16384]; int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                g.artUri = Uri.fromFile(dest);
+                artCache.remove(g.artUri.toString());
+                count[0]++;
+            } catch (Exception ignored) {}
+        }
+    }
+    // RetroAchievements: account sync status (username + web API key from retroachievements.org)
+    void syncRetroAchievements(TextView status) {
+        String user = prefs.getString("raUser", ""), key = prefs.getString("raKey", "");
+        if (user.isEmpty() || key.isEmpty()) { toast("Add your RetroAchievements username and API key first"); return; }
+        status.setText("Syncing with RetroAchievements\u2026");
+        io.execute(() -> {
+            String msg;
+            try {
+                String url = "https://retroachievements.org/API/API_GetUserSummary.php?u="
+                    + URLEncoder.encode(user, "UTF-8") + "&y=" + URLEncoder.encode(key, "UTF-8") + "&g=5&a=5";
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(10000); c.setReadTimeout(15000);
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"))) {
+                    String line; while ((line = r.readLine()) != null) sb.append(line);
+                }
+                JSONObject o = new JSONObject(sb.toString());
+                msg = o.optString("User", user) + " \u2022 " + o.optInt("TotalPoints", 0) + " points \u2022 rank "
+                    + o.optString("Rank", "?") + " \u2022 " + o.optInt("TotalTruePoints", 0) + " true points. "
+                    + "Achievements unlock in RetroArch when signed in there with the same account.";
+                prefs.edit().putString("raSummary", msg).apply();
+            } catch (Exception e) { msg = "RetroAchievements sync failed — check username/API key"; }
+            final String fmsg = msg;
+            runOnUiThread(() -> status.setText(fmsg));
+        });
+    }
+    void editTextPref(String title, String prefKey, boolean password, Runnable after) {
+        EditText et = new EditText(this);
+        et.setText(prefs.getString(prefKey, ""));
+        et.setTextColor(TEXT);
+        if (password) et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        new AlertDialog.Builder(this).setTitle(title).setView(et)
+            .setPositiveButton("Save", (d, w) -> { prefs.edit().putString(prefKey, et.getText().toString().trim()).apply(); if (after != null) after.run(); })
+            .setNegativeButton("Cancel", null).show();
     }
 
     static class Doc { String id, name, mime; boolean isDir() {
@@ -1119,6 +1361,12 @@ public class MainActivity extends Activity {
             labels.add("Change " + sys.name + " RetroArch core\u2026");
             actions.add(() -> pickCore(sys, null));
         }
+        labels.add("Upload art for this game\u2026");
+        actions.add(() -> pickArtFor(g));
+        labels.add("Scrape art for this game (libretro)");
+        actions.add(() -> scrapeOne(g));
+        labels.add("Scrape art for this game (ScreenScraper)");
+        actions.add(() -> scrapeScreenScraper(g));
         if (!sys.note.isEmpty()) {
             labels.add("\u2139 " + sys.note);
             actions.add(() -> toast(sys.note));
@@ -1611,6 +1859,37 @@ public class MainActivity extends Activity {
             b.setOnClickListener(v -> pickEmulator(sys, () -> showSettings()));
             content.addView(b);
         }
+
+        Button ssBtn = bigBtn("ScreenScraper.fr login" + (prefs.getString("ssUser","").isEmpty() ? "" : " (" + prefs.getString("ssUser","") + ")"));
+        ssBtn.setOnClickListener(v -> editTextPref("ScreenScraper username", "ssUser", false,
+            () -> editTextPref("ScreenScraper password", "ssPass", true, () -> showSettings())));
+        content.addView(ssBtn);
+        Button feBtn = bigBtn("Import art from another frontend\u2026");
+        feBtn.setOnClickListener(v -> importFrontendArtPicker());
+        content.addView(feBtn);
+        content.addView(tv("Pick another frontend's art folder (ES-DE, Daijisho, etc.). Images are matched to your games by file name.", 13, MUTED, false));
+
+        content.addView(tv("\nBackup & cloud", 17, TEXT, true));
+        content.addView(tv("Save a settings backup file, then keep it in Google Drive, Dropbox or any cloud folder from the picker. Restore it on any device.", 13, MUTED, false));
+        Button bkBtn = bigBtn("Back up settings\u2026");
+        bkBtn.setOnClickListener(v -> backupSettings());
+        content.addView(bkBtn);
+        Button rsBtn = bigBtn("Restore settings\u2026");
+        rsBtn.setOnClickListener(v -> restoreSettings());
+        content.addView(rsBtn);
+
+        content.addView(tv("\nRetroAchievements", 17, TEXT, true));
+        final TextView raStatus = tv(prefs.getString("raSummary", "Not synced yet. Add your username and web API key (retroachievements.org \u2192 Settings \u2192 Keys), then sync. Unlocks happen in RetroArch signed in with the same account."), 13, MUTED, false);
+        content.addView(raStatus);
+        Button raUserBtn = bigBtn("RetroAchievements username" + (prefs.getString("raUser","").isEmpty() ? "" : " (" + prefs.getString("raUser","") + ")"));
+        raUserBtn.setOnClickListener(v -> editTextPref("RetroAchievements username", "raUser", false, () -> showSettings()));
+        content.addView(raUserBtn);
+        Button raKeyBtn = bigBtn("RetroAchievements API key");
+        raKeyBtn.setOnClickListener(v -> editTextPref("RetroAchievements web API key", "raKey", true, () -> showSettings()));
+        content.addView(raKeyBtn);
+        Button raSyncBtn = bigBtn("Sync RetroAchievements");
+        raSyncBtn.setOnClickListener(v -> syncRetroAchievements(raStatus));
+        content.addView(raSyncBtn);
 
         content.addView(tv("\nUpdates", 17, TEXT, true));
         final TextView updateStatus = tv(updateStatusText(), 14, MUTED, false);

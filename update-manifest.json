@@ -1,6 +1,6 @@
 {
-  "versionCode": 17,
-  "versionName": "0.1.16",
-  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.16.apk",
-  "notes": "0.1.16: 80 systems for public release, incl. Neo Geo, PS3, Switch, Wii U, Atari ST, Amstrad CPC, Apple II, X68000, PC-98, CD-i, Channel F, Odyssey 2, Supervision, Mega Duck, Arduboy, EasyRPG, OpenBOR, MAME, CPS-1/2/3, Sega Model 2/3, ST-V, Chihiro and Triforce."
+  "versionCode": 18,
+  "versionName": "0.1.17",
+  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.17.apk",
+  "notes": "0.1.17: per-game art upload and scraping (Y button), ScreenScraper.fr support, import art from another frontend, settings backup/restore for cloud storage, RetroAchievements sync."
 }
