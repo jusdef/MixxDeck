@@ -1410,6 +1410,7 @@ public class MainActivity extends Activity {
         LIBRETRO_THUMB_SYSTEM.put("sega32x", "Sega - 32X");
         LIBRETRO_THUMB_SYSTEM.put("psvita", "Sony - PlayStation Vita");
         LIBRETRO_THUMB_SYSTEM.put("xbox360", "Microsoft - Xbox 360");
+        LIBRETRO_THUMB_SYSTEM.put("xbox", "Microsoft - Xbox");
     }
 
     File scrapedArtFile(Game g) {

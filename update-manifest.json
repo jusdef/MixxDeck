@@ -1,6 +1,6 @@
 {
-  "versionCode": 12,
-  "versionName": "0.1.11",
-  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.11.apk",
-  "notes": "0.1.11: added Atari 5200, Sega 32X, PS Vita and Xbox 360. Folder matching now ignores spaces, underscores and hyphens, so folders like \"PS Vita\" or \"Xbox 360\" are recognized."
+  "versionCode": 13,
+  "versionName": "0.1.12",
+  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.12.apk",
+  "notes": "0.1.12: added original Xbox with HakuX as its emulator, plus Atari 5200, Sega 32X, PS Vita and Xbox 360 from 0.1.11. Folder matching ignores spaces, underscores and hyphens."
 }

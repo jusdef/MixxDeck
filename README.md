@@ -118,6 +118,10 @@ the previous version.
   https://raw.githubusercontent.com/jusdef/MixxDeck/main/update-manifest.json
   (still editable in Settings > Updates if hosting ever moves).
 
+## 0.1.12 (Dec 31, 2026) — original Xbox / HakuX
+- Added original Xbox (folder "Xbox") with HakuX, HakuX-Advanced and
+  X1 BOX as standalone choices. HakuX is OG Xbox, not 360.
+
 ## 0.1.11 (Dec 31, 2026) — more systems, forgiving folder names
 - Added Atari 5200 (atari800 core), Sega 32X (PicoDrive), PS Vita
   (Vita3K standalone) and Xbox 360 (assign any installed app).

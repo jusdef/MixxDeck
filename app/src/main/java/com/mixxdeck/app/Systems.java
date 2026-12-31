@@ -66,7 +66,8 @@ public class Systems {
         add(new Sys("atari5200","Atari 5200","atari5200,a5200,5200","a52,bin,zip","atari800","","BIOS from your own console required by the core."));
         add(new Sys("sega32x","Sega 32X","sega32x,32x","32x,bin,zip,7z","picodrive,genesis_plus_gx","",""));
         add(new Sys("psvita","PS Vita","psvita,vita,playstationvita","vpk,zip,7z","","Vita3K|org.vita3k.emulator","Standalone Vita3K. Games are folders/VPKs dumped from your own Vita; pick Vita3K or any installed app in Settings."));
-        add(new Sys("xbox360","Xbox 360","xbox360,x360","iso,zip,7z","","","No mature Android emulator yet; pick any installed app in Settings if you use one."));
+        add(new Sys("xbox","Xbox","xbox,ogxbox,xboxoriginal","iso,xiso,zip,7z","","HakuX|com.rfandango.haku_x;HakuX-Advanced|com.rfandango.haku_x.themes;X1 BOX|com.izzy2lost.x1box","Standalone HakuX preferred. Original Xbox, not 360."));
+        add(new Sys("xbox360","Xbox 360","xbox360,x360","iso,zip,7z","","","HakuX is original Xbox, not 360. Pick any installed app in Settings if you use one for 360."));
         add(new Sys("c64","Commodore 64","c64,commodore64","d64,t64,prg,crt,zip","vice_x64,vice_x64sc","",""));
     }
 
