@@ -124,6 +124,11 @@ the previous version.
 
 Tiles only appear for systems where games are found.
 
+## 0.1.19 (Jan 1, 2027) — Android Games & Apps tabs
+- New tabs beside Home/Favorites/Recent: "Android Games" lists installed
+  games (Android game category), "Apps" lists other installed apps.
+  Icons + names, alphabetical, tap/A launches.
+
 ## 0.1.18 (Dec 31, 2026)
 - Settings: "Art & scraping" heading for ScreenScraper/import art.
 

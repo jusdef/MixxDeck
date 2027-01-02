@@ -1,6 +1,6 @@
 {
-  "versionCode": 19,
-  "versionName": "0.1.18",
-  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.18.apk",
-  "notes": "0.1.18: Art & scraping gets its own Settings heading."
+  "versionCode": 20,
+  "versionName": "0.1.19",
+  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.19.apk",
+  "notes": "0.1.19: new Android Games and Apps tabs listing everything installed on the device, tap/A to launch."
 }

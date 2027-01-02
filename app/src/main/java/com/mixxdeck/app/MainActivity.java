@@ -308,6 +308,8 @@ public class MainActivity extends Activity {
         nav.addView(navBtn("Home", v -> showHome()));
         nav.addView(navBtn("Favorites", v -> showGames("Favorites", filterFavs())));
         nav.addView(navBtn("Recent", v -> showGames("Recently Played", filterRecents())));
+        nav.addView(navBtn("Android Games", v -> showApps(true)));
+        nav.addView(navBtn("Apps", v -> showApps(false)));
         nav.addView(navBtn("Search", v -> showSearch()));
         nav.addView(navBtn("RetroArch", v -> showRetroArch()));
         nav.addView(navBtn("Settings", v -> showSettings()));
@@ -603,6 +605,88 @@ public class MainActivity extends Activity {
                     runOnUiThread(() -> { if (k.equals(iv.getTag())) iv.setImageBitmap(bmp); });
                 }
             } catch (Exception ignored) {}
+        });
+    }
+
+    // ---------- Android games & apps ----------
+    void showApps(boolean gamesOnly) {
+        currentView = gamesOnly ? "androidgames" : "apps";
+        content.removeAllViews();
+        content.addView(tv(gamesOnly ? "Android Games" : "Apps", 22, TEXT, true));
+        content.addView(tv("Loading\u2026", 13, MUTED, false));
+        io.execute(() -> {
+            PackageManager pm = getPackageManager();
+            Intent main = new Intent(Intent.ACTION_MAIN, null);
+            main.addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> infos = pm.queryIntentActivities(main, 0);
+            // Dedupe by package, skip MixxDeck itself.
+            Map<String, ResolveInfo> byPkg = new TreeMap<>();
+            for (ResolveInfo ri : infos) {
+                String pkg = ri.activityInfo.packageName;
+                if (pkg.equals(getPackageName())) continue;
+                boolean isGame = ri.activityInfo.applicationInfo.category
+                        == ApplicationInfo.CATEGORY_GAME;
+                if (gamesOnly != isGame) continue;
+                byPkg.put(pkg, ri);
+            }
+            List<ResolveInfo> apps = new ArrayList<>(byPkg.values());
+            Collections.sort(apps, (a, b) -> String.valueOf(a.loadLabel(pm))
+                    .compareToIgnoreCase(String.valueOf(b.loadLabel(pm))));
+            runOnUiThread(() -> {
+                if (!currentView.equals(gamesOnly ? "androidgames" : "apps")) return;
+                content.removeAllViews();
+                content.addView(tv((gamesOnly ? "Android Games" : "Apps")
+                        + "  (" + apps.size() + ")", 22, TEXT, true));
+                content.addView(tv(gamesOnly
+                    ? "Games installed on this device \u2022 A / tap to play"
+                    : "Apps installed on this device \u2022 A / tap to open", 12, MUTED, false));
+                int appCols = effectiveCols(140, cols);
+                LinearLayout row = null;
+                firstFocus = null;
+                for (int i = 0; i < apps.size(); i++) {
+                    if (i % appCols == 0) {
+                        row = new LinearLayout(this);
+                        row.setOrientation(LinearLayout.HORIZONTAL);
+                        content.addView(row);
+                    }
+                    ResolveInfo ri = apps.get(i);
+                    String pkg = ri.activityInfo.packageName;
+                    LinearLayout tile = tileBase();
+                    ImageView iv = new ImageView(this);
+                    iv.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(80)));
+                    iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                    iv.setBackground(round(PANEL2, dp(8)));
+                    try { iv.setImageDrawable(ri.loadIcon(pm)); } catch (Exception ignored) {}
+                    tile.addView(iv);
+                    TextView t = tv(String.valueOf(ri.loadLabel(pm)), 14, TEXT, true);
+                    t.setMaxLines(2); t.setEllipsize(TextUtils.TruncateAt.END);
+                    tile.addView(t);
+                    tile.addView(tv(pkg, 10, MUTED, false));
+                    tile.setOnClickListener(v -> {
+                        Intent launch = pm.getLaunchIntentForPackage(pkg);
+                        if (launch != null) {
+                            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            try { startActivity(launch); }
+                            catch (Exception e) { toast("Could not open " + pkg); }
+                        } else toast("No launcher entry for " + pkg);
+                    });
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+                    lp.setMargins(dp(5), dp(5), dp(5), dp(5));
+                    tile.setLayoutParams(lp);
+                    row.addView(tile);
+                    if (firstFocus == null) firstFocus = tile;
+                }
+                if (row != null) while (row.getChildCount() < appCols) {
+                    View sp = new View(this);
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, 1, 1);
+                    lp.setMargins(dp(5), dp(5), dp(5), dp(5)); sp.setLayoutParams(lp);
+                    row.addView(sp);
+                }
+                if (apps.isEmpty()) content.addView(tv(gamesOnly
+                    ? "\nNo Android games found on this device."
+                    : "\nNo apps found on this device.", 15, MUTED, false));
+                focusFirst();
+            });
         });
     }
 
