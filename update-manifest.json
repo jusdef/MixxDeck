@@ -1,6 +1,6 @@
 {
-  "versionCode": 21,
-  "versionName": "0.1.20",
-  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.20.apk",
-  "notes": "0.1.20: Favorites now has Retro games, Favorite Android Games and Favorite Apps sections. X/long-press favorites Android games and apps too."
+  "versionCode": 22,
+  "versionName": "0.1.21",
+  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.21.apk",
+  "notes": "0.1.21: Android notification when a new MixxDeck update is available (daily background check, tap to open and update)."
 }

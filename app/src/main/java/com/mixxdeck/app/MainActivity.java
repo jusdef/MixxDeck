@@ -95,6 +95,10 @@ public class MainActivity extends Activity {
         showCompanion();
         if (b == null) showSplash();
         maybeAutoCheckForUpdates();
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 99);
+        UpdateNotifier.schedule(this);
     }
 
     @Override protected void onResume() {
@@ -2199,6 +2203,10 @@ public class MainActivity extends Activity {
                     .putString("updateNotes", updateNotes).apply();
                 if (statusView != null) statusView.setText(updateStatusText());
                 if (newer) {
+                    if (prefs.getInt("notifiedVersionCode", 0) != fVc) {
+                        prefs.edit().putInt("notifiedVersionCode", fVc).apply();
+                        UpdateNotifier.notifyUpdate(this, fVn, fNotes);
+                    }
                     if (manual) confirmDownloadUpdate();
                     else if (currentView.equals("home")) showHome(); // banner appears
                 } else if (manual) {

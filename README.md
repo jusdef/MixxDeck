@@ -124,6 +124,11 @@ the previous version.
 
 Tiles only appear for systems where games are found.
 
+## 0.1.21 (Jan 1, 2027) — update notifications
+- Daily background update check (survives reboot); Android notification
+  when a newer version is available, tap opens MixxDeck. Notification
+  permission requested on first launch (Android 13+).
+
 ## 0.1.20 (Jan 1, 2027) — app favorites
 - Favorites tab sections: Retro games, Favorite Android Games, Favorite Apps.
 - X / long-press in Android Games or Apps toggles favorite.
