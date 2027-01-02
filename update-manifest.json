@@ -1,6 +1,6 @@
 {
-  "versionCode": 22,
-  "versionName": "0.1.21",
-  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.21.apk",
-  "notes": "0.1.21: Android notification when a new MixxDeck update is available (daily background check, tap to open and update)."
+  "versionCode": 23,
+  "versionName": "0.1.22",
+  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.22.apk",
+  "notes": "0.1.22: fixed Grid columns setting - 7 and 8 columns now work (all values 3-8 respected exactly)."
 }

@@ -279,9 +279,9 @@ public class MainActivity extends Activity {
                 / getResources().getDisplayMetrics().density);
     }
     int effectiveCols(int minTileDp, int maxCols) {
-        int avail = Math.max(240, widthDp() - 32);
-        int byWidth = Math.max(2, avail / minTileDp);
-        return Math.max(2, Math.min(maxCols, byWidth));
+        // Respect the user's Grid columns setting exactly (3-8). Tiles
+        // shrink to fit; the old width cap silently ignored 7 and 8.
+        return Math.max(2, maxCols);
     }
 
     void buildShell() {

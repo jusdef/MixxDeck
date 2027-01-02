@@ -124,6 +124,9 @@ the previous version.
 
 Tiles only appear for systems where games are found.
 
+## 0.1.22 (Jan 1, 2027) — grid columns fix
+- Grid columns 3-8 all respected exactly; width cap that ignored 7/8 removed.
+
 ## 0.1.21 (Jan 1, 2027) — update notifications
 - Daily background update check (survives reboot); Android notification
   when a newer version is available, tap opens MixxDeck. Notification
