@@ -124,6 +124,9 @@ the previous version.
 
 Tiles only appear for systems where games are found.
 
+## 0.1.23 (Jan 1, 2027) — grid columns exact
+- Home system tiles no longer use cols-1; setting = tiles per row everywhere.
+
 ## 0.1.22 (Jan 1, 2027) — grid columns fix
 - Grid columns 3-8 all respected exactly; width cap that ignored 7/8 removed.
 

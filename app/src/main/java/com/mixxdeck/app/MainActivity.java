@@ -437,7 +437,7 @@ public class MainActivity extends Activity {
         sysList.sort((a, b) -> a.name.compareToIgnoreCase(b.name));
         // Manual tile rows (no GridView nested in a ScrollView: that swallowed
         // item clicks and made tiles unreachable by D-pad focus search).
-        int sysCols = effectiveCols(150, Math.max(3, cols - 1));
+        int sysCols = effectiveCols(150, cols); // exact: setting = tiles per row everywhere
         LinearLayout sysRow = null;
         for (int i = 0; i < sysList.size(); i++) {
             if (i % sysCols == 0) {

@@ -1,6 +1,6 @@
 {
-  "versionCode": 23,
-  "versionName": "0.1.22",
-  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.22.apk",
-  "notes": "0.1.22: fixed Grid columns setting - 7 and 8 columns now work (all values 3-8 respected exactly)."
+  "versionCode": 24,
+  "versionName": "0.1.23",
+  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.23.apk",
+  "notes": "0.1.23: Grid columns now exact everywhere - setting N means N tiles per row on Home, games, Android Games and Apps."
 }
