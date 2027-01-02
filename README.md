@@ -124,6 +124,10 @@ the previous version.
 
 Tiles only appear for systems where games are found.
 
+## 0.1.20 (Jan 1, 2027) — app favorites
+- Favorites tab sections: Retro games, Favorite Android Games, Favorite Apps.
+- X / long-press in Android Games or Apps toggles favorite.
+
 ## 0.1.19 (Jan 1, 2027) — Android Games & Apps tabs
 - New tabs beside Home/Favorites/Recent: "Android Games" lists installed
   games (Android game category), "Apps" lists other installed apps.

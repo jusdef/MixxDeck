@@ -306,7 +306,7 @@ public class MainActivity extends Activity {
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setGravity(Gravity.CENTER_VERTICAL);
         nav.addView(navBtn("Home", v -> showHome()));
-        nav.addView(navBtn("Favorites", v -> showGames("Favorites", filterFavs())));
+        nav.addView(navBtn("Favorites", v -> showFavorites()));
         nav.addView(navBtn("Recent", v -> showGames("Recently Played", filterRecents())));
         nav.addView(navBtn("Android Games", v -> showApps(true)));
         nav.addView(navBtn("Apps", v -> showApps(false)));
@@ -415,7 +415,7 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         Button fav = bigBtn("★ Favorites (" + filterFavs().size() + ")");
-        fav.setOnClickListener(v -> showGames("Favorites", filterFavs()));
+        fav.setOnClickListener(v -> showFavorites());
         Button rec = bigBtn("◷ Recent (" + filterRecents().size() + ")");
         rec.setOnClickListener(v -> showGames("Recently Played", filterRecents()));
         Button all = bigBtn("All games (" + games.size() + ")");
@@ -608,6 +608,68 @@ public class MainActivity extends Activity {
         });
     }
 
+    void showFavorites() {
+        currentView = "favorites";
+        content.removeAllViews();
+        List<Game> favGames = filterFavs();
+        content.addView(tv("Favorites", 22, TEXT, true));
+        content.addView(tv("\nRetro games (" + favGames.size() + ")", 17, TEXT, true));
+        if (favGames.isEmpty()) content.addView(tv("No favorite retro games yet \u2014 X / long-press a game to add it.", 13, MUTED, false));
+        else {
+            Button b = bigBtn("\u2605 Browse favorite retro games (" + favGames.size() + ")");
+            b.setOnClickListener(v -> showGames("Favorite Retro Games", favGames));
+            content.addView(b);
+        }
+        content.addView(tv("\nAndroid Games & Apps", 17, TEXT, true));
+        content.addView(tv("Loading\u2026", 13, MUTED, false));
+        io.execute(() -> {
+            PackageManager pm = getPackageManager();
+            Set<String> af = prefs.getStringSet("appFavorites", new HashSet<>());
+            List<String[]> rows = new ArrayList<>(); // pkg, label, isGame
+            for (String pkg : af) {
+                try {
+                    ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+                    if (pm.getLaunchIntentForPackage(pkg) == null) continue;
+                    rows.add(new String[]{pkg, String.valueOf(pm.getApplicationLabel(ai)),
+                        ai.category == ApplicationInfo.CATEGORY_GAME ? "game" : "app"});
+                } catch (Exception ignored) {}
+            }
+            Collections.sort(rows, (a, b) -> a[1].compareToIgnoreCase(b[1]));
+            runOnUiThread(() -> {
+                if (!currentView.equals("favorites")) return;
+                // Remove loading line (last child) then add sections
+                content.removeViewAt(content.getChildCount() - 1);
+                int gameCount = 0, appCount = 0;
+                for (String[] r : rows) if (r[2].equals("game")) gameCount++; else appCount++;
+                content.addView(tv("Favorite Android Games (" + gameCount + ")", 15, TEXT, true));
+                if (gameCount == 0) content.addView(tv("None yet \u2014 X / long-press in Android Games to add.", 13, MUTED, false));
+                for (String[] r : rows) if (r[2].equals("game")) {
+                    Button b = bigBtn("\u2605 " + r[1]);
+                    final String pkg = r[0];
+                    b.setOnClickListener(v -> launchPackage(pkg));
+                    content.addView(b);
+                }
+                content.addView(tv("\nFavorite Apps (" + appCount + ")", 15, TEXT, true));
+                if (appCount == 0) content.addView(tv("None yet \u2014 X / long-press in Apps to add.", 13, MUTED, false));
+                for (String[] r : rows) if (!r[2].equals("game")) {
+                    Button b = bigBtn("\u2605 " + r[1]);
+                    final String pkg = r[0];
+                    b.setOnClickListener(v -> launchPackage(pkg));
+                    content.addView(b);
+                }
+                focusFirst();
+            });
+        });
+        focusFirst();
+    }
+    void launchPackage(String pkg) {
+        Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { startActivity(launch); } catch (Exception e) { toast("Could not open " + pkg); }
+        } else toast("No launcher entry for " + pkg);
+    }
+
     // ---------- Android games & apps ----------
     void showApps(boolean gamesOnly) {
         currentView = gamesOnly ? "androidgames" : "apps";
@@ -638,8 +700,8 @@ public class MainActivity extends Activity {
                 content.addView(tv((gamesOnly ? "Android Games" : "Apps")
                         + "  (" + apps.size() + ")", 22, TEXT, true));
                 content.addView(tv(gamesOnly
-                    ? "Games installed on this device \u2022 A / tap to play"
-                    : "Apps installed on this device \u2022 A / tap to open", 12, MUTED, false));
+                    ? "Games installed on this device \u2022 A / tap to play \u2022 X / long-press to favorite"
+                    : "Apps installed on this device \u2022 A / tap to open \u2022 X / long-press to favorite", 12, MUTED, false));
                 int appCols = effectiveCols(140, cols);
                 LinearLayout row = null;
                 firstFocus = null;
@@ -658,10 +720,19 @@ public class MainActivity extends Activity {
                     iv.setBackground(round(PANEL2, dp(8)));
                     try { iv.setImageDrawable(ri.loadIcon(pm)); } catch (Exception ignored) {}
                     tile.addView(iv);
-                    TextView t = tv(String.valueOf(ri.loadLabel(pm)), 14, TEXT, true);
+                    boolean appFav = prefs.getStringSet("appFavorites", new HashSet<>()).contains(pkg);
+                    TextView t = tv((appFav ? "\u2605 " : "") + String.valueOf(ri.loadLabel(pm)), 14, TEXT, true);
                     t.setMaxLines(2); t.setEllipsize(TextUtils.TruncateAt.END);
                     tile.addView(t);
                     tile.addView(tv(pkg, 10, MUTED, false));
+                    tile.setOnLongClickListener(v -> {
+                        Set<String> af = new HashSet<>(prefs.getStringSet("appFavorites", new HashSet<>()));
+                        if (af.contains(pkg)) af.remove(pkg); else af.add(pkg);
+                        prefs.edit().putStringSet("appFavorites", af).apply();
+                        toast(af.contains(pkg) ? "\u2605 Added to favorites" : "Removed from favorites");
+                        showApps(gamesOnly);
+                        return true;
+                    });
                     tile.setOnClickListener(v -> {
                         Intent launch = pm.getLaunchIntentForPackage(pkg);
                         if (launch != null) {

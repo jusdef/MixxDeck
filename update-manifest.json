@@ -1,6 +1,6 @@
 {
-  "versionCode": 20,
-  "versionName": "0.1.19",
-  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.19.apk",
-  "notes": "0.1.19: new Android Games and Apps tabs listing everything installed on the device, tap/A to launch."
+  "versionCode": 21,
+  "versionName": "0.1.20",
+  "apkUrl": "https://raw.githubusercontent.com/jusdef/MixxDeck/main/releases/mixxdeck-0.1.20.apk",
+  "notes": "0.1.20: Favorites now has Retro games, Favorite Android Games and Favorite Apps sections. X/long-press favorites Android games and apps too."
 }
